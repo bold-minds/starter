@@ -25,7 +25,7 @@ It exits 1 with one line, and writes nothing, when the folder isn't a git repo, 
 
 ## Versions
 
-Releases are git tags. An app records the tag it started from, so what changed here since can be compared with what the app has.
+Releases are git tags. An app is started from one of them, and run from that tag again to add a program.
 
 ## The site's packages
 
