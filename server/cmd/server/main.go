@@ -12,7 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/bold-minds/starter/internal/server"
+	"github.com/bold-minds/starter/server/internal/server"
 )
 
 func main() {

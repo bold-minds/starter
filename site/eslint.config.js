@@ -13,12 +13,11 @@ export default defineConfig(
   {
     ignores: [
       ".astro/",
-      ".features-gen/",
-      "coverage/",
       "dist/",
       "node_modules/",
-      "playwright-report/",
-      "test-results/",
+      "tests/.features-gen/",
+      "tests/playwright-report/",
+      "tests/test-results/",
     ],
   },
   js.configs.recommended,

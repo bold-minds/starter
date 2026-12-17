@@ -3,7 +3,7 @@ import { test as base } from "playwright-bdd";
 
 // The app's programs, for the behavior and e2e tests. Each Playwright worker owns one copy of them: the Compose
 // project `<COMPOSE_PROJECT_NAME>-<the worker's parallelIndex>` that scripts/programs.sh readied (up to COPIES copies,
-// one per worker, each started by its first test's `up`; see ../compose.yaml). Before each test the worker restarts
+// one per worker, each started by its first test's `up`; see ../../compose.yaml). Before each test the worker restarts
 // its copy on empty data, then asks where the site listens (a restart publishes it on a new port), and the test's
 // baseURL is that address. A test imports `test` from here, never from @playwright/test: the e2e specs import it, the
 // steps call `createBdd(test)` (it extends playwright-bdd's own `test`, as createBdd needs).

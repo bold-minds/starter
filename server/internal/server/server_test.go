@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/bold-minds/starter/internal/server"
+	"github.com/bold-minds/starter/server/internal/server"
 )
 
 func TestNew_Succeeds(t *testing.T) {

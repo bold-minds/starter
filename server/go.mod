@@ -1,4 +1,4 @@
-module github.com/bold-minds/starter
+module github.com/bold-minds/starter/server
 
 go 1.26.0
 

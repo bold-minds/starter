@@ -1,4 +1,4 @@
-# The server program, built small; compose.yaml builds it from the repo's root.
+# The server program, built small; compose.yaml builds it from this folder.
 # Base images are pinned by digest; bump one on purpose, never by a floating tag.
 FROM golang:1.26-alpine@sha256:7092ef53ed1c692a612acc4547cd4f7779deff8936f5e12bd0da12e61fc06b95 AS build
 WORKDIR /src

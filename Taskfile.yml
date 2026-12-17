@@ -2,16 +2,16 @@
 # Each step of validate runs alone: task lint, build, unit, behavior, e2e, coverage.
 # Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
 #
-# The app's programs are the folders of cmd/, each with its main.go; its site, when it has one, is the folder holding
-# astro.config.mjs.
+# The Go program is the folder holding go.mod, server/, its programs the folders of its cmd/, each with its main.go;
+# the site is the folder holding astro.config.mjs, site/.
 #
 # Where tests go:
-#   unit      Go: `_test.go` beside the code. Site: `<name>.test.ts` beside the file in src/ (a page's in
-#             tests/pages/, since Astro makes a route of every file in src/pages/), run by Vitest.
-#   behavior  Gherkin: each scenario's Given/When/Then as its story words it. Go: features/*.feature, run by godog
-#             from features/runner_test.go. Site: <site>/features/*.feature, their steps in <site>/features/steps/,
-#             run by playwright-bdd.
-#   e2e       Go: test files starting `//go:build e2e`. Site: <site>/e2e/*.spec.ts, run by Playwright.
+#   unit      Go: `_test.go` beside the code. Site: `<name>.test.ts` beside the file in src/, or a page's in
+#             tests/pages/, since Astro makes a route of every file in src/pages/; run by Vitest.
+#   behavior  Gherkin: each scenario's Given/When/Then as its story words it. Go: server/features/*.feature, run by
+#             godog from server/features/runner_test.go. Site: site/tests/features/*.feature, their steps in
+#             site/tests/features/steps/, run by playwright-bdd.
+#   e2e       Go: test files starting `//go:build e2e`. Site: site/tests/e2e/*.spec.ts, run by Playwright.
 # Behavior and e2e tests run against the app's programs, which Docker Compose starts from compose.yaml (Docker with
 # Compose v2 is needed): `task behavior` and `task e2e` bring them up and down themselves, COPIES copies of them.
 # Each scenario and each e2e test takes a copy no other test is using and starts from it restarted on empty data
@@ -41,7 +41,12 @@ tasks:
   setup:
     desc: 'Install what the app and its checks need: the Go modules and golangci-lint, the site packages and a browser'
     cmds:
-      - if [ -f go.mod ]; then go mod download && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}; fi
+      - |
+        for mod in */go.mod; do
+          [ -f "$mod" ] || continue
+          (cd "${mod%/*}" && go mod download) || exit 1
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} || exit 1
+        done
       - |
         for config in */astro.config.mjs; do
           [ -f "$config" ] || continue
@@ -52,15 +57,15 @@ tasks:
   # program keeps its data in .data/<program>/. `--ignore-lock` keeps Astro's dev server in the foreground, where
   # Ctrl-C stops it, also when an AI agent runs it: Astro puts it in the background for one otherwise.
   run:
-    desc: 'Start the app: every program under cmd/, from port RUN_PORT up, and the site on 4321; Ctrl-C stops them all'
+    desc: 'Start the app: every Go program, from port RUN_PORT up, and the site on 4321; Ctrl-C stops them all'
     cmds:
       - |
         port={{.RUN_PORT}}
-        for main in cmd/*/main.go; do
+        for main in */cmd/*/main.go; do
           [ -f "$main" ] || continue
-          program="${main%/main.go}" && program="${program#cmd/}"
+          module="${main%%/*}" && program="${main%/main.go}" && program="${program##*/}"
           echo "$program: http://127.0.0.1:$port"
-          go run "./cmd/$program" -addr "127.0.0.1:$port" -data ".data/$program" &
+          (cd "$module" && go run "./cmd/$program" -addr "127.0.0.1:$port" -data "../.data/$program") &
           port=$((port + 1))
         done
         for config in */astro.config.mjs; do

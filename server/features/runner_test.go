@@ -103,10 +103,10 @@ func (c *appCopy) restart(ctx context.Context) error {
 	return nil
 }
 
-// compose runs one docker compose command on the copy, from the folder above this one, where compose.yaml is.
+// compose runs one docker compose command on the copy, from the repo's root, two folders up, where compose.yaml is.
 func (c *appCopy) compose(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", c.project}, args...)...)
-	cmd.Dir = ".."
+	cmd.Dir = "../.."
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

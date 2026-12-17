@@ -1,9 +1,8 @@
 node_modules
 .astro
-.features-gen
-**/__snapshots__
-coverage
 dist
-playwright-report
-test-results
+**/__snapshots__
+tests/.features-gen
+tests/playwright-report
+tests/test-results
 package-lock.json

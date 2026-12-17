@@ -1,5 +1,5 @@
-# The app as the behavior and e2e tests start it: each program built from its docker/<program>.Dockerfile, the site
-# from its own Dockerfile, started by `docker compose up --wait`. The tests run against these (`task behavior`,
+# The app as the behavior and e2e tests start it: the server and the site, each built from the Dockerfile in its own
+# folder, started by `docker compose up --wait`. The tests run against these (`task behavior`,
 # `task e2e`), never against a program a test starts itself, and side by side, on up to COPIES copies of every service
 # below (scripts/programs.sh), copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>" on a network of its own.
 # A test takes a copy no other test is using and restarts it: a program keeps its data in a tmpfs, which the restart
@@ -11,9 +11,7 @@
 # that handles it) restarts in about a second.
 services:
   server:
-    build:
-      context: .
-      dockerfile: docker/server.Dockerfile
+    build: ./server
     command: ["-addr", ":8080", "-data", "/data"]
     ports: ["127.0.0.1::8080"]
     tmpfs: ["/data:mode=1777"]

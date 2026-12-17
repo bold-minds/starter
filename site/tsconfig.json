@@ -2,12 +2,11 @@
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": [
-    ".features-gen",
-    "coverage",
     "dist",
     "node_modules",
-    "playwright-report",
-    "test-results"
+    "tests/.features-gen",
+    "tests/playwright-report",
+    "tests/test-results"
   ],
   "compilerOptions": {
     "noUncheckedIndexedAccess": true,
