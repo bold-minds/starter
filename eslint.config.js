@@ -1,23 +1,25 @@
-// The site's lint, run by `task lint` with --max-warnings 0: ESLint's recommended rules, typescript-eslint's
-// strict type-checked rules, Astro's recommended rules for .astro files and Svelte's for .svelte files, reading the
-// same svelte.config.js as the build.
+// The lint of the site and of its browser tests in tests/, run from the repo's root by `task lint` with
+// --max-warnings 0: ESLint's recommended rules, typescript-eslint's strict type-checked rules, Astro's recommended
+// rules for .astro files and Svelte's for .svelte files, reading the same svelte.config.js as the build. It sits at the
+// root because ESLint lints no file outside its config's folder, and the site's tests in tests/ are outside site/.
+// Types come from site/tsconfig.json, which takes those tests in.
 import js from "@eslint/js";
 import astro from "eslint-plugin-astro";
 import { defineConfig } from "eslint/config";
 import svelte from "eslint-plugin-svelte";
 import globals from "globals";
 import ts from "typescript-eslint";
-import svelteConfig from "./svelte.config.js";
+import svelteConfig from "./site/svelte.config.js";
 
 export default defineConfig(
   {
     ignores: [
-      ".astro/",
-      "dist/",
       "node_modules/",
-      ".features-gen/",
-      "playwright-report/",
-      "test-results/",
+      "site/.astro/",
+      "site/dist/",
+      "site/.features-gen/",
+      "site/playwright-report/",
+      "site/test-results/",
     ],
   },
   js.configs.recommended,
@@ -28,7 +30,7 @@ export default defineConfig(
     languageOptions: {
       globals: globals.browser,
       parserOptions: {
-        projectService: true,
+        project: "./site/tsconfig.json",
         tsconfigRootDir: import.meta.dirname,
       },
     },

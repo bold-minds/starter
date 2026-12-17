@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "site"
+  ],
+  "overrides": {
+    "@astrojs/vite-plugin-astro": "0.1.4"
+  }
+}

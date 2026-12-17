@@ -32,9 +32,6 @@
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2"
   },
-  "overrides": {
-    "@astrojs/vite-plugin-astro": "0.1.4"
-  },
   "prettier": {
     "plugins": [
       "prettier-plugin-astro",

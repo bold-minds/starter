@@ -14,7 +14,7 @@ You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose
 
 ## The site's packages
 
-They are pinned in `site/package.json`, and its lock file is kept in the repo, since npm 10, which comes with Node 22, fails at writing it fresh. `@astrojs/vite-plugin-astro`, a package of astro's own, is held at 0.1.4 by `overrides`: 0.1.5 breaks astro 7.4.14's build (the server can't resolve a `client:load` component). Drop the override when astro is bumped. After changing a package, write the lock again in `site/`:
+They are pinned in `site/package.json`. The `package.json` at the root holds the site as an npm workspace, so the lock file, `.npmrc` (`ignore-scripts=true`: no package runs scripts as it installs) and `node_modules` are at the root, where the site's browser tests in `tests/` and the root's `eslint.config.js` find them too; `npm ci` runs there. The lock file is kept in the repo, since npm 10, which comes with Node 22, fails at writing it fresh. `@astrojs/vite-plugin-astro`, a package of astro's own, is held at 0.1.4 by `overrides` in the root's `package.json`, the only place npm honours them in a workspace: 0.1.5 breaks astro 7.4.14's build (the server can't resolve a `client:load` component). Drop the override when astro is bumped. After changing a package, write the lock again at the root:
 
 ```
 npx -y npm@11.21.3 install --package-lock-only

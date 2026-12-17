@@ -1,6 +1,7 @@
 .git
 .checks
 .data
+node_modules
 site
 tests
 **/*_test.go

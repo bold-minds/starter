@@ -5,10 +5,9 @@ import { createBdd, test as base } from "playwright-bdd";
 // one copy of them: the Compose project `<COMPOSE_PROJECT_NAME>-<the worker's parallelIndex>` that scripts/programs.sh
 // readied (up to COPIES copies, one per worker, each started by its first test's `up`; see ../compose.yaml). Before
 // each test the worker restarts its copy on empty data, then asks where the site listens (a restart publishes it on a
-// new port), and the test's baseURL is that address. A test imports what it needs from here, never a package: an e2e
-// spec its `test` and `expect`, a step file `Given`, `When` and `Then`, bound to this `test` (it extends
-// playwright-bdd's own, as createBdd needs). Node finds a package from the importing file's folder up, and the
-// packages are in this folder's node_modules, not above tests/.
+// new port), and the test's baseURL is that address. A test takes what it needs from here: an e2e spec its `test`
+// and `expect`, a step file `Given`, `When` and `Then`, bound to this `test` (it extends playwright-bdd's own, as
+// createBdd needs).
 
 export { expect } from "@playwright/test";
 

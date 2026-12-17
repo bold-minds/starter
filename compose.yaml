@@ -1,5 +1,6 @@
-# The app as the behavior and e2e tests start it: the server, built from cmd/server/Dockerfile with the repo's root as
-# its context, and the site from site/Dockerfile, started by `docker compose up --wait`. The tests run against these
+# The app as the behavior and e2e tests start it: the server, built from cmd/server/Dockerfile, and the site, from
+# site/Dockerfile, each with the repo's root as its context and the Dockerfile.dockerignore beside its Dockerfile,
+# started by `docker compose up --wait`. The tests run against these
 # (`task behavior`, `task e2e`), never against a program a test starts itself, and side by side, on up to COPIES copies
 # of every service below (scripts/programs.sh), copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>" on a network
 # of its own.
@@ -28,7 +29,9 @@ services:
       start_interval: 250ms # probed this often while it starts: a restart is waited on for a second, not Docker's five
 
   site:
-    build: ./site
+    build:
+      context: .
+      dockerfile: site/Dockerfile
     # A program the site calls goes under depends_on, `<program>: { condition: service_healthy }`, and its address
     # on Compose's own network, http://<program>:8080, under environment.
     ports: ["127.0.0.1::4321"]

@@ -1,5 +1,6 @@
 /.checks/
 /.data/
+/node_modules/
 /site/node_modules/
 /site/.astro/
 /site/dist/

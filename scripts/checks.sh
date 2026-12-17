@@ -63,15 +63,16 @@ NO_GO="no go.mod"
 site_lacks() { if has_site; then echo "$1"; else echo "$NO_SITE"; fi; }
 
 lint_go() { if has_go; then check "go: gofmt" gofmt_clean; check "go: golangci-lint" golangci-lint run "${GO_ALL[@]}"; else skip go "$NO_GO"; fi; }
-# The site's browser tests in the repo's tests/ folder, from the site's folder: Prettier formats them and `astro check`
-# types them (tsconfig.json takes them in); ESLint lints no file outside the folder of its config.
-site_tests() { local d; for d in behavior e2e; do [ ! -d "tests/$d/$SITE" ] || echo "../tests/$d/$SITE"; done; }
+# The site's browser tests in the repo's tests/ folder, those that are there: Prettier formats them, `astro check` types
+# them (the site's tsconfig.json takes them in) and ESLint lints them, with the site, from the root's eslint.config.js.
+site_tests() { local d; for d in behavior e2e chaos; do [ ! -d "tests/$d/$SITE" ] || echo "tests/$d/$SITE"; done; }
+eslint_site() { site npx astro sync && npx eslint eslint.config.js "$SITE" "${tests[@]}" --max-warnings 0; }
 lint_site() {
   if has_site; then
     local tests
     mapfile -t tests < <(site_tests)
-    check "site: prettier" site npx prettier --check . "${tests[@]}"
-    check "site: eslint" site sh -c 'npx astro sync && npx eslint . --max-warnings 0'
+    check "site: prettier" site npx prettier --check . ../package.json ../eslint.config.js "${tests[@]/#/../}"
+    check "site: eslint" eslint_site
   else skip site "$NO_SITE"; fi
 }
 lint_docs() { check "docs: README.md" readme; }
