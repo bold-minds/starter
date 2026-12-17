@@ -4,6 +4,6 @@
 /site/node_modules/
 /site/.astro/
 /site/dist/
-/site/.features-gen/
-/site/test-results/
-/site/playwright-report/
+/tests/.features-gen/
+/tests/test-results/
+/tests/playwright-report/

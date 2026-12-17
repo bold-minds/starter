@@ -4,6 +4,12 @@
   "workspaces": [
     "site"
   ],
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "playwright-bdd": "9.2.1",
+    "typescript": "6.0.3"
+  },
   "overrides": {
     "@astrojs/vite-plugin-astro": "0.1.4"
   }

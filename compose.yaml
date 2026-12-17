@@ -1,9 +1,9 @@
-# The app as the behavior and e2e tests start it: the server, built from cmd/server/Dockerfile, and the site, from
+# The app as the tests in tests/ start it: the server, built from cmd/server/Dockerfile, and the site, from
 # site/Dockerfile, each with the repo's root as its context and the Dockerfile.dockerignore beside its Dockerfile,
-# started by `docker compose up --wait`. The tests run against these
-# (`task behavior`, `task e2e`), never against a program a test starts itself, and side by side, on up to COPIES copies
-# of every service below (scripts/programs.sh), copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>" on a network
-# of its own.
+# started by `docker compose up --wait`. The behavior, e2e and chaos tests run against these (`task behavior`,
+# `task e2e`, `task chaos`), never against a program a test starts itself, and side by side, on up to COPIES copies of
+# every service below (scripts/programs.sh), copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>" on a network of
+# its own. tests/programs.ts gives each test the address of the site and of the server, by these services' names.
 # A test takes a copy no other test is using and restarts it: a program keeps its data in a tmpfs, which the restart
 # empties, so `docker compose -p <copy> restart --timeout 1` then `docker compose -p <copy> up --wait --no-build
 # --no-recreate` is the empty start each scenario begins from (the `up` starts a copy no test has used yet). The app

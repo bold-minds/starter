@@ -6,11 +6,6 @@
 site/node_modules
 site/dist
 site/.astro
-site/.features-gen
-site/test-results
-site/playwright-report
 site/integration
 site/**/*.test.ts
-site/playwright.config.ts
-site/programs.ts
 site/vitest.config.ts

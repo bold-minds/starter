@@ -2,9 +2,11 @@
 # programs.sh <command>...: ready COPIES copies of the app's programs with Docker Compose (built from their Dockerfiles,
 # copy 0 started and waited on until healthy), run the command from the repo's root against them, take them down, and
 # exit with the command's code. One test run alone, for example:
-#   scripts/programs.sh go test -tags behavior -count=1 -run 'TestFeatures/^Adding_a_thing$' -v ./tests/behavior/server
-#   scripts/programs.sh sh -c 'cd site && npx bddgen && npx playwright test --project behavior --grep "home counts"'
-# programs.sh --up and programs.sh --down do each half alone (scripts/checks.sh uses them around `task behavior`/`e2e`).
+#   scripts/programs.sh sh -c 'npx bddgen -c tests/playwright.config.ts &&
+#     npx playwright test -c tests/playwright.config.ts --project behavior --grep "home counts"'
+#   scripts/programs.sh npx playwright test -c tests/playwright.config.ts --project e2e tests/e2e/sign-up.spec.ts
+# programs.sh --up and programs.sh --down do each half alone (scripts/checks.sh uses them around `task behavior`, `e2e`
+# and `chaos`).
 #
 # Copy <n> (0 to COPIES-1) is the Compose project "$COMPOSE_PROJECT_NAME-<n>": every service of compose.yaml, on its own
 # network, its ports published on free ports of 127.0.0.1. One test runs on a copy at a time, so COPIES tests run side

@@ -1,13 +1,13 @@
 # `task setup` once, `task run` to start the app, `task validate` before a pull request (CI runs it too).
-# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, coverage.
+# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, chaos, coverage.
 # Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
 #
 # Go is at the root: its programs are the folders of cmd/, each with its main.go, and their shared code is internal/.
-# The site is the folder holding astro.config.mjs, site/.
+# The site is the folder holding astro.config.mjs, site/. package.json at the root holds the site as a workspace, and
+# the tooling of tests/.
 #
-# Where tests go. Unit and integration tests live with their side and run in the test's own process, with no Docker;
-# tests/ at the root holds exactly what needs the whole app in Docker: tests/behavior/, tests/e2e/ and tests/chaos/,
-# each with a folder for each side, the program's (server/) and the site's (site/).
+# Where tests go. Unit and integration tests live with their side and run in the test's own process, with no Docker.
+# tests/ at the root holds exactly what runs against the whole app in Docker, all of it TypeScript with Playwright:
 #   unit         One package's public functions, beside the code. Go: `_test.go` beside it. Site: `<name>.test.ts`
 #                beside the file in src/, and a page's as src/pages/_<page>.test.ts, since Astro makes a route of every
 #                file in src/pages/ but one whose name starts with _; Vitest's `unit` project.
@@ -15,23 +15,19 @@
 #                starting `//go:build integration` beside the program, cmd/<program>/, starting it through run() on a
 #                free port. Site: site/integration/*.test.ts, serving what `astro build` made in the test's process;
 #                Vitest's `integration` project.
-#   behavior     Gherkin: each scenario's Given/When/Then as its story words it. Go: tests/behavior/server/*.feature,
-#                run by godog from tests/behavior/server/runner_test.go. Site: tests/behavior/site/*.feature, their
-#                steps in tests/behavior/site/steps/*.ts, run by playwright-bdd.
-#   e2e          Journeys through the whole app. Go: test files starting `//go:build e2e` in tests/e2e/server/. Site:
-#                tests/e2e/site/*.spec.ts, run by Playwright.
-#   chaos        The whole app with a part of it failing on purpose: tests/chaos/server/, test files starting
-#                `//go:build chaos`, and tests/chaos/site/.
-# The site's browser tests take their `test`, `expect` and step functions from site/programs.ts, beside their config,
-# site/playwright.config.ts. The packages are the root package.json's, the site a workspace of it, all in the root's
-# node_modules; ESLint lints the site and its browser tests from the root's eslint.config.js.
-# Behavior and e2e tests run against the app's programs, which Docker Compose starts from compose.yaml (Docker with
-# Compose v2 is needed): `task behavior` and `task e2e` bring them up and down themselves, COPIES copies of them.
-# Each scenario and each e2e test takes a copy no other test is using and starts from it restarted on empty data
-# (compose.yaml says how), so COPIES of them run side by side.
+#   behavior     Gherkin: each scenario's Given/When/Then as its story words it, tests/behavior/*.feature, their steps
+#                in tests/behavior/steps/*.ts, run by playwright-bdd.
+#   e2e          Journeys through the whole app: tests/e2e/*.spec.ts, run by Playwright.
+#   chaos        The whole app with a part of it failing on purpose: tests/chaos/*.spec.ts, run by Playwright.
+# A test in tests/ drives the browser on the site, calls the server's API with Playwright's request client, or both: it
+# takes `test`, `expect` and the step functions from tests/programs.ts, beside tests/playwright.config.ts, and gets both
+# addresses there. The app runs in Docker Compose, from compose.yaml (Docker with Compose v2 is needed): `task
+# behavior`, `task e2e` and `task chaos` bring it up and down themselves, COPIES copies of it. Each test takes a copy no
+# other test is using and starts from it restarted on empty data (compose.yaml says how), so COPIES of them run side by
+# side.
 # Every test runs side by side with the others and waits on a condition, never a sleep: each Go test calls
-# t.Parallel() (the lint fails one that doesn't), Vitest runs its files side by side, Playwright and godog run one test
-# per copy. validate's checks run side by side too (scripts/checks.sh).
+# t.Parallel() (the lint fails one that doesn't), Vitest runs its files side by side, Playwright runs one test per
+# copy. validate's checks run side by side too (scripts/checks.sh).
 version: '3'
 
 silent: true
@@ -80,10 +76,10 @@ tasks:
 
   validate:
     desc: 'Every check, side by side, each step printed whole and in order, with a summary'
-    cmds: [scripts/checks.sh lint build unit integration behavior e2e coverage]
+    cmds: [scripts/checks.sh lint build unit integration behavior e2e chaos coverage]
 
   lint:
-    desc: 'Format and lint: gofmt, golangci-lint, prettier, eslint; a README.md'
+    desc: 'Format, lint and type-check: gofmt, golangci-lint, prettier, eslint, tsc for tests/; a README.md'
     cmds: [scripts/checks.sh lint]
 
   build:
@@ -99,12 +95,16 @@ tasks:
     cmds: [scripts/checks.sh integration]
 
   behavior:
-    desc: "Behavior tests: each scenario's Gherkin, run by godog and playwright-bdd against the Compose programs"
+    desc: "Behavior tests: each scenario's Gherkin, run by playwright-bdd against the app under Compose"
     cmds: [scripts/checks.sh behavior]
 
   e2e:
     desc: 'E2E tests: journeys through the app running under Compose'
     cmds: [scripts/checks.sh e2e]
+
+  chaos:
+    desc: 'Chaos tests: the app running under Compose with a part of it failing on purpose'
+    cmds: [scripts/checks.sh chaos]
 
   coverage:
     desc: 'Coverage of the unit tests, at or above COVERAGE_MIN'

@@ -2,7 +2,3 @@ node_modules
 .astro
 dist
 **/__snapshots__
-.features-gen
-playwright-report
-test-results
-package-lock.json
