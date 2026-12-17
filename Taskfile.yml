@@ -1,0 +1,111 @@
+# `task setup` once, `task run` to start the app, `task validate` before a pull request (CI runs it too).
+# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, chaos, coverage.
+# Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
+#
+# Go is at the root: its programs are the folders of cmd/, each with its main.go, and their shared code is internal/.
+# The site is the folder holding astro.config.mjs, site/. package.json at the root holds the site as a workspace, and
+# the tooling of tests/.
+#
+# Where tests go. Unit and integration tests live with their side and run in the test's own process, with no Docker.
+# tests/ at the root holds exactly what runs against the whole app in Docker, all of it TypeScript with Playwright:
+#   unit         One package's public functions, beside the code. Go: `_test.go` beside it. Site: `<name>.test.ts`
+#                beside the file in src/, and a page's as src/pages/_<page>.test.ts, since Astro makes a route of every
+#                file in src/pages/ but one whose name starts with _; Vitest's `unit` project.
+#   integration  One side as a whole, through its entry points, every path, the technical ones too. Go: test files
+#                starting `//go:build integration` beside the program, cmd/<program>/, starting it through run() on a
+#                free port. Site: site/integration/*.test.ts, serving what `astro build` made in the test's process;
+#                Vitest's `integration` project.
+#   behavior     Gherkin: each scenario's Given/When/Then as its story words it, tests/behavior/*.feature, their steps
+#                in tests/behavior/steps/*.ts, run by playwright-bdd.
+#   e2e          Journeys through the whole app: tests/e2e/*.spec.ts, run by Playwright.
+#   chaos        The whole app with a part of it failing on purpose: tests/chaos/*.spec.ts, run by Playwright.
+# A test in tests/ drives the browser on the site, calls the server's API with Playwright's request client, or both: it
+# takes `test`, `expect` and the step functions from tests/programs.ts, beside tests/playwright.config.ts, and gets both
+# addresses there. The app runs in Docker Compose, from compose.yaml (Docker with Compose v2 is needed): `task
+# behavior`, `task e2e` and `task chaos` bring it up and down themselves, COPIES copies of it. Each test takes a copy no
+# other test is using and starts from it restarted on empty data (compose.yaml says how), so COPIES of them run side by
+# side.
+# Every test runs side by side with the others and waits on a condition, never a sleep: each Go test calls
+# t.Parallel() (the lint fails one that doesn't), Vitest runs its files side by side, Playwright runs one test per
+# copy. validate's checks run side by side too (scripts/checks.sh).
+version: '3'
+
+silent: true
+
+vars:
+  COVERAGE_MIN: 80 # percent, for Go and for the site
+  TEST_TIMEOUT: 10m
+  COVERAGE_EXCLUDE: /cmd/ # Go paths left out of the coverage number: wiring with no behaviour
+  GOLANGCI_LINT_VERSION: v2.11.4
+  COPIES: 4 # copies of the programs for the behavior and e2e tests: how many run at a time
+  RUN_PORT: 8080 # `task run`: the first program's port, the next one's one more
+
+env:
+  COVERAGE_MIN: '{{.COVERAGE_MIN}}'
+  TEST_TIMEOUT: '{{.TEST_TIMEOUT}}'
+  COVERAGE_EXCLUDE: '{{.COVERAGE_EXCLUDE}}'
+  COPIES: '{{.COPIES}}'
+
+tasks:
+  setup:
+    desc: 'Install what the app and its checks need: the Go modules and golangci-lint, the site packages and a browser'
+    cmds:
+      - if [ -f go.mod ]; then go mod download && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}; fi
+      - if [ -f package.json ]; then npm ci --no-audit --no-fund && npx playwright install chromium; fi
+
+  # `run` runs the programs and the site directly, for a quick edit-and-look loop; Compose is for the tests. Each
+  # program keeps its data in .data/<program>/. `--ignore-lock` keeps Astro's dev server in the foreground, where
+  # Ctrl-C stops it, also when an AI agent runs it: Astro puts it in the background for one otherwise.
+  run:
+    desc: 'Start the app: every Go program, from port RUN_PORT up, and the site on 4321; Ctrl-C stops them all'
+    cmds:
+      - |
+        port={{.RUN_PORT}}
+        for main in cmd/*/main.go; do
+          [ -f "$main" ] || continue
+          program="${main%/main.go}" && program="${program#cmd/}"
+          echo "$program: http://127.0.0.1:$port"
+          go run "./cmd/$program" -addr "127.0.0.1:$port" -data ".data/$program" &
+          port=$((port + 1))
+        done
+        for config in */astro.config.mjs; do
+          [ -f "$config" ] || continue
+          (cd "${config%/*}" && npx astro dev --ignore-lock) &
+        done
+        wait
+
+  validate:
+    desc: 'Every check, side by side, each step printed whole and in order, with a summary'
+    cmds: [scripts/checks.sh lint build unit integration behavior e2e chaos coverage]
+
+  lint:
+    desc: 'Format, lint and type-check: gofmt, golangci-lint, prettier, eslint, tsc for tests/; a README.md'
+    cmds: [scripts/checks.sh lint]
+
+  build:
+    desc: 'Build: go build, go.mod tidy, astro check, astro build'
+    cmds: [scripts/checks.sh build]
+
+  unit:
+    desc: 'Unit tests: go test -race, vitest'
+    cmds: [scripts/checks.sh unit]
+
+  integration:
+    desc: 'Integration tests, one side as a whole in the test process: go test -race -tags integration, vitest'
+    cmds: [scripts/checks.sh integration]
+
+  behavior:
+    desc: "Behavior tests: each scenario's Gherkin, run by playwright-bdd against the app under Compose"
+    cmds: [scripts/checks.sh behavior]
+
+  e2e:
+    desc: 'E2E tests: journeys through the app running under Compose'
+    cmds: [scripts/checks.sh e2e]
+
+  chaos:
+    desc: 'Chaos tests: the app running under Compose with a part of it failing on purpose'
+    cmds: [scripts/checks.sh chaos]
+
+  coverage:
+    desc: 'Coverage of the unit tests, at or above COVERAGE_MIN'
+    cmds: [scripts/checks.sh coverage]

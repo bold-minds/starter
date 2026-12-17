@@ -1,0 +1,9 @@
+/.checks/
+/.data/
+/node_modules/
+/site/node_modules/
+/site/.astro/
+/site/dist/
+/tests/.features-gen/
+/tests/test-results/
+/tests/playwright-report/

@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!.npmrc
+!site
+site/node_modules
+site/dist
+site/.astro
+site/integration
+site/**/*.test.ts
+site/vitest.config.ts

@@ -1,0 +1,131 @@
+# The Go lint, run by `task lint` with golangci-lint v2 (`task setup` installs it).
+version: "2"
+
+run:
+  relative-path-mode: wd
+  # Integration test files carry this tag; lint them too.
+  build-tags:
+    - integration
+
+linters:
+  default: none
+  enable:
+    - bodyclose # a response body is closed
+    - containedctx # a context is passed, never kept in a struct
+    - contextcheck # a function passes on the context it was given
+    - cyclop # a function's complexity at most 15
+    - depguard # no web framework but Fiber v3
+    - errcheck # no error dropped, `_ =` included
+    - errorlint # wrapped errors compared with errors.Is and errors.As, never ==
+    - funlen # a function at most 50 lines
+    - gochecknoinits # no init()
+    - godox
+    - gosec
+    - govet
+    - ineffassign
+    - lll # a line at most 120 characters
+    - nakedret # every return names what it returns
+    - noctx # an outside call carries a context, so it can time out
+    - nolintlint # a nolint names its linter and says why
+    - paralleltest # every test and subtest calls t.Parallel(): the tests run side by side
+    - tparallel # t.Parallel() in a test and its subtests both, never one of the two
+    - revive
+    - staticcheck
+    - tagliatelle # a JSON field's tag is snake_case
+    - testifylint # testify's assert and require used the way testify says
+    - thelper # a test helper calls t.Helper()
+    - unused
+    - usetesting # t.TempDir(), t.Setenv() and t.Context() in tests
+    - wrapcheck # an error from another package is wrapped with what was being done
+  settings:
+    cyclop:
+      max-complexity: 15
+    depguard:
+      rules:
+        web:
+          list-mode: lax
+          deny:
+            - pkg: github.com/gofiber/fiber/v2
+              desc: Fiber v3 (github.com/gofiber/fiber/v3) is the web framework
+            - pkg: github.com/go-chi/chi
+              desc: Fiber v3 (github.com/gofiber/fiber/v3) is the web framework
+            - pkg: github.com/gin-gonic/gin
+              desc: Fiber v3 (github.com/gofiber/fiber/v3) is the web framework
+            - pkg: github.com/labstack/echo
+              desc: Fiber v3 (github.com/gofiber/fiber/v3) is the web framework
+            - pkg: github.com/gorilla/mux
+              desc: Fiber v3 (github.com/gofiber/fiber/v3) is the web framework
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    funlen:
+      lines: 50
+      statements: -1
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+      settings:
+        shadow:
+          strict: true
+    lll:
+      line-length: 120
+    nakedret:
+      max-func-lines: 0
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: argument-limit # at most 4 parameters
+          arguments: [4]
+        - name: file-length-limit # a file at most 400 lines
+          arguments:
+            - max: 400
+              skipComments: true
+              skipBlankLines: true
+        - name: context-as-argument
+        - name: error-strings
+        - name: exported # no stutter in a prefixed name: subscriptions.SubscriptionsStore
+        - name: receiver-naming
+        - name: var-naming
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      # A test may ignore an error it does not check, build commands and paths from its own fixtures, run long and
+      # hand back what a call returned as it came.
+      - linters:
+          - bodyclose
+          - errcheck
+          - funlen
+          - gosec
+          - noctx
+          - wrapcheck
+        path: _test\.go
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
+
+issues:
+  max-same-issues: 50
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
