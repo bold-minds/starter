@@ -1,0 +1,9 @@
+node_modules
+.astro
+.features-gen
+**/__snapshots__
+coverage
+dist
+playwright-report
+test-results
+package-lock.json

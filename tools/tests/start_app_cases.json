@@ -1,0 +1,407 @@
+{
+  "executable": ["scripts/checks.sh", "scripts/programs.sh"],
+
+  "groups": {
+    "app": {
+      "fill": {},
+      "files": {
+        ".github/workflows/checks.yml": "app/.github/workflows/checks.yml",
+        ".github/workflows/close-issues.yml": "app/.github/workflows/close-issues.yml",
+        ".gitignore": "app/.gitignore",
+        "Taskfile.yml": "app/Taskfile.yml",
+        "scripts/checks.sh": "app/scripts/checks.sh",
+        "scripts/programs.sh": "app/scripts/programs.sh"
+      }
+    },
+    "go": {
+      "fill": {},
+      "files": {
+        ".dockerignore": "go/.dockerignore",
+        ".golangci.yml": "go/.golangci.yml",
+        "features/runner_test.go": "go/features/runner_test.go",
+        "go.mod": "go/go.mod",
+        "go.sum": "go/go.sum",
+        "internal/server/server.go": "go/internal/server/server.go",
+        "internal/server/server_test.go": "go/internal/server/server_test.go"
+      }
+    },
+    "chores-program": {
+      "fill": {"__PROGRAM__": "chores-program"},
+      "files": {
+        "cmd/chores-program/main.go": "program/cmd/__PROGRAM__/main.go",
+        "cmd/chores-program/main_test.go": "program/cmd/__PROGRAM__/main_test.go",
+        "docker/chores-program.Dockerfile": "program/docker/__PROGRAM__.Dockerfile"
+      }
+    },
+    "second-program": {
+      "fill": {"__PROGRAM__": "second-program"},
+      "files": {
+        "cmd/second-program/main.go": "program/cmd/__PROGRAM__/main.go",
+        "cmd/second-program/main_test.go": "program/cmd/__PROGRAM__/main_test.go",
+        "docker/second-program.Dockerfile": "program/docker/__PROGRAM__.Dockerfile"
+      }
+    },
+    "chores-site": {
+      "fill": {"__SITE__": "chores-site"},
+      "files": {
+        "chores-site/.dockerignore": "site/.dockerignore",
+        "chores-site/.npmrc": "site/.npmrc",
+        "chores-site/.prettierignore": "site/.prettierignore",
+        "chores-site/.prettierrc.json": "site/.prettierrc.json",
+        "chores-site/Dockerfile": "site/Dockerfile",
+        "chores-site/astro-modules.d.ts": "site/astro-modules.d.ts",
+        "chores-site/astro.config.mjs": "site/astro.config.mjs",
+        "chores-site/eslint.config.js": "site/eslint.config.js",
+        "chores-site/go.mod": "site/go.mod",
+        "chores-site/package-lock.json": "site/package-lock.json",
+        "chores-site/package.json": "site/package.json",
+        "chores-site/playwright.config.ts": "site/playwright.config.ts",
+        "chores-site/programs.ts": "site/programs.ts",
+        "chores-site/src/layouts/Layout.astro": "site/src/layouts/Layout.astro",
+        "chores-site/src/pages/index.astro": "site/src/pages/index.astro",
+        "chores-site/src/styles/global.css": "site/src/styles/global.css",
+        "chores-site/svelte.config.js": "site/svelte.config.js",
+        "chores-site/tests/pages/index.test.ts": "site/tests/pages/index.test.ts",
+        "chores-site/tsconfig.json": "site/tsconfig.json",
+        "chores-site/vitest.config.ts": "site/vitest.config.ts"
+      }
+    }
+  },
+
+  "succeeds": {
+    "a program and a site, the remote on GitHub": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/chores.git"]],
+      "before": {"LICENSE": "MIT License\n"},
+      "runs": [],
+      "run": "--program chores-program --site chores-site",
+      "fill": {"__MODULE__": "github.com/acme/chores"},
+      "groups": ["app", "go", "chores-program", "chores-site"],
+      "fixtures": {
+        "compose.yaml": "program_and_site.yaml",
+        "go.mod": "go_github.mod",
+        "cmd/chores-program/main.go": "main_github.go",
+        "chores-site/go.mod": "site_github.mod"
+      },
+      "prints": [
+        "Added: .dockerignore",
+        "Added: .github/workflows/checks.yml",
+        "Added: .github/workflows/close-issues.yml",
+        "Added: .gitignore",
+        "Added: .golangci.yml",
+        "Added: Taskfile.yml",
+        "Added: chores-site/.dockerignore",
+        "Added: chores-site/.npmrc",
+        "Added: chores-site/.prettierignore",
+        "Added: chores-site/.prettierrc.json",
+        "Added: chores-site/Dockerfile",
+        "Added: chores-site/astro-modules.d.ts",
+        "Added: chores-site/astro.config.mjs",
+        "Added: chores-site/eslint.config.js",
+        "Added: chores-site/go.mod",
+        "Added: chores-site/package-lock.json",
+        "Added: chores-site/package.json",
+        "Added: chores-site/playwright.config.ts",
+        "Added: chores-site/programs.ts",
+        "Added: chores-site/src/layouts/Layout.astro",
+        "Added: chores-site/src/pages/index.astro",
+        "Added: chores-site/src/styles/global.css",
+        "Added: chores-site/svelte.config.js",
+        "Added: chores-site/tests/pages/index.test.ts",
+        "Added: chores-site/tsconfig.json",
+        "Added: chores-site/vitest.config.ts",
+        "Added: cmd/chores-program/main.go",
+        "Added: cmd/chores-program/main_test.go",
+        "Added: compose.yaml",
+        "Added: docker/chores-program.Dockerfile",
+        "Added: features/runner_test.go",
+        "Added: go.mod",
+        "Added: go.sum",
+        "Added: internal/server/server.go",
+        "Added: internal/server/server_test.go",
+        "Added: scripts/checks.sh",
+        "Added: scripts/programs.sh"
+      ]
+    },
+    "the same again: everything is kept": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/chores.git"]],
+      "before": {},
+      "runs": ["--program chores-program --site chores-site"],
+      "run": "--program chores-program --site chores-site",
+      "fill": {"__MODULE__": "github.com/acme/chores"},
+      "groups": ["app", "go", "chores-program", "chores-site"],
+      "fixtures": {
+        "compose.yaml": "program_and_site.yaml",
+        "go.mod": "go_github.mod",
+        "cmd/chores-program/main.go": "main_github.go",
+        "chores-site/go.mod": "site_github.mod"
+      },
+      "prints": [
+        "Kept: .dockerignore",
+        "Kept: .github/workflows/checks.yml",
+        "Kept: .github/workflows/close-issues.yml",
+        "Kept: .gitignore",
+        "Kept: .golangci.yml",
+        "Kept: Taskfile.yml",
+        "Kept: chores-site/.dockerignore",
+        "Kept: chores-site/.npmrc",
+        "Kept: chores-site/.prettierignore",
+        "Kept: chores-site/.prettierrc.json",
+        "Kept: chores-site/Dockerfile",
+        "Kept: chores-site/astro-modules.d.ts",
+        "Kept: chores-site/astro.config.mjs",
+        "Kept: chores-site/eslint.config.js",
+        "Kept: chores-site/go.mod",
+        "Kept: chores-site/package-lock.json",
+        "Kept: chores-site/package.json",
+        "Kept: chores-site/playwright.config.ts",
+        "Kept: chores-site/programs.ts",
+        "Kept: chores-site/src/layouts/Layout.astro",
+        "Kept: chores-site/src/pages/index.astro",
+        "Kept: chores-site/src/styles/global.css",
+        "Kept: chores-site/svelte.config.js",
+        "Kept: chores-site/tests/pages/index.test.ts",
+        "Kept: chores-site/tsconfig.json",
+        "Kept: chores-site/vitest.config.ts",
+        "Kept: cmd/chores-program/main.go",
+        "Kept: cmd/chores-program/main_test.go",
+        "Kept: compose.yaml",
+        "Kept: docker/chores-program.Dockerfile",
+        "Kept: features/runner_test.go",
+        "Kept: go.mod",
+        "Kept: go.sum",
+        "Kept: internal/server/server.go",
+        "Kept: internal/server/server_test.go",
+        "Kept: scripts/checks.sh",
+        "Kept: scripts/programs.sh"
+      ]
+    },
+    "a second program: its folder, its Dockerfile and its service": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/chores.git"]],
+      "before": {},
+      "runs": ["--program chores-program --site chores-site"],
+      "run": "--program second-program",
+      "fill": {"__MODULE__": "github.com/acme/chores"},
+      "groups": ["app", "go", "chores-program", "chores-site", "second-program"],
+      "fixtures": {
+        "compose.yaml": "two_programs_and_site.yaml",
+        "go.mod": "go_github.mod",
+        "cmd/chores-program/main.go": "main_github.go",
+        "cmd/second-program/main.go": "second_main_github.go",
+        "chores-site/go.mod": "site_github.mod"
+      },
+      "prints": [
+        "Kept: .dockerignore",
+        "Kept: .github/workflows/checks.yml",
+        "Kept: .github/workflows/close-issues.yml",
+        "Kept: .gitignore",
+        "Kept: .golangci.yml",
+        "Kept: Taskfile.yml",
+        "Added: cmd/second-program/main.go",
+        "Added: cmd/second-program/main_test.go",
+        "Added: compose.yaml (second-program)",
+        "Added: docker/second-program.Dockerfile",
+        "Kept: features/runner_test.go",
+        "Kept: go.mod",
+        "Kept: go.sum",
+        "Kept: internal/server/server.go",
+        "Kept: internal/server/server_test.go",
+        "Kept: scripts/checks.sh",
+        "Kept: scripts/programs.sh"
+      ]
+    },
+    "a program alone, the remote on GitHub by ssh": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "git@github.com:acme/chores.git"]],
+      "before": {},
+      "runs": [],
+      "run": "--program chores-program",
+      "fill": {"__MODULE__": "github.com/acme/chores"},
+      "groups": ["app", "go", "chores-program"],
+      "fixtures": {
+        "compose.yaml": "program_alone.yaml",
+        "go.mod": "go_github.mod",
+        "cmd/chores-program/main.go": "main_github.go"
+      },
+      "prints": [
+        "Added: .dockerignore",
+        "Added: .github/workflows/checks.yml",
+        "Added: .github/workflows/close-issues.yml",
+        "Added: .gitignore",
+        "Added: .golangci.yml",
+        "Added: Taskfile.yml",
+        "Added: cmd/chores-program/main.go",
+        "Added: cmd/chores-program/main_test.go",
+        "Added: compose.yaml",
+        "Added: docker/chores-program.Dockerfile",
+        "Added: features/runner_test.go",
+        "Added: go.mod",
+        "Added: go.sum",
+        "Added: internal/server/server.go",
+        "Added: internal/server/server_test.go",
+        "Added: scripts/checks.sh",
+        "Added: scripts/programs.sh"
+      ]
+    },
+    "a site alone, no remote: the module is the folder's name": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "runs": [],
+      "run": "--site chores-site",
+      "fill": {"__MODULE__": "chores"},
+      "groups": ["app", "chores-site"],
+      "fixtures": {
+        "compose.yaml": "site_alone.yaml",
+        "chores-site/go.mod": "site_folder.mod"
+      },
+      "prints": [
+        "Added: .github/workflows/checks.yml",
+        "Added: .github/workflows/close-issues.yml",
+        "Added: .gitignore",
+        "Added: Taskfile.yml",
+        "Added: chores-site/.dockerignore",
+        "Added: chores-site/.npmrc",
+        "Added: chores-site/.prettierignore",
+        "Added: chores-site/.prettierrc.json",
+        "Added: chores-site/Dockerfile",
+        "Added: chores-site/astro-modules.d.ts",
+        "Added: chores-site/astro.config.mjs",
+        "Added: chores-site/eslint.config.js",
+        "Added: chores-site/go.mod",
+        "Added: chores-site/package-lock.json",
+        "Added: chores-site/package.json",
+        "Added: chores-site/playwright.config.ts",
+        "Added: chores-site/programs.ts",
+        "Added: chores-site/src/layouts/Layout.astro",
+        "Added: chores-site/src/pages/index.astro",
+        "Added: chores-site/src/styles/global.css",
+        "Added: chores-site/svelte.config.js",
+        "Added: chores-site/tests/pages/index.test.ts",
+        "Added: chores-site/tsconfig.json",
+        "Added: chores-site/vitest.config.ts",
+        "Added: compose.yaml",
+        "Added: scripts/checks.sh",
+        "Added: scripts/programs.sh"
+      ]
+    },
+    "files of its own, the remote elsewhere: kept, and compose.yaml given its services": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "https://gitlab.com/acme/chores.git"]],
+      "before": {"Taskfile.yml": "version: '3'\n", "compose.yaml": "name: chores"},
+      "runs": [],
+      "run": "--program chores-program",
+      "fill": {"__MODULE__": "chores"},
+      "groups": ["app", "go", "chores-program"],
+      "fixtures": {
+        "compose.yaml": "own_compose.yaml",
+        "go.mod": "go_folder.mod",
+        "cmd/chores-program/main.go": "main_folder.go"
+      },
+      "prints": [
+        "Added: .dockerignore",
+        "Added: .github/workflows/checks.yml",
+        "Added: .github/workflows/close-issues.yml",
+        "Added: .gitignore",
+        "Added: .golangci.yml",
+        "Kept: Taskfile.yml",
+        "Added: cmd/chores-program/main.go",
+        "Added: cmd/chores-program/main_test.go",
+        "Added: compose.yaml (chores-program)",
+        "Added: docker/chores-program.Dockerfile",
+        "Added: features/runner_test.go",
+        "Added: go.mod",
+        "Added: go.sum",
+        "Added: internal/server/server.go",
+        "Added: internal/server/server_test.go",
+        "Added: scripts/checks.sh",
+        "Added: scripts/programs.sh"
+      ]
+    },
+    "services of its own, a comment after services:, another key after them: the program goes after its services": {
+      "git": [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/chores"]],
+      "before": {"compose.yaml": "services: # the app's own\n  db:\n    image: postgres:17\n\nvolumes:\n  data:\n"},
+      "runs": [],
+      "run": "--program chores-program",
+      "fill": {"__MODULE__": "github.com/acme/chores"},
+      "groups": ["app", "go", "chores-program"],
+      "fixtures": {
+        "compose.yaml": "own_services.yaml",
+        "go.mod": "go_github.mod",
+        "cmd/chores-program/main.go": "main_github.go"
+      },
+      "prints": [
+        "Added: .dockerignore",
+        "Added: .github/workflows/checks.yml",
+        "Added: .github/workflows/close-issues.yml",
+        "Added: .gitignore",
+        "Added: .golangci.yml",
+        "Added: Taskfile.yml",
+        "Added: cmd/chores-program/main.go",
+        "Added: cmd/chores-program/main_test.go",
+        "Added: compose.yaml (chores-program)",
+        "Added: docker/chores-program.Dockerfile",
+        "Added: features/runner_test.go",
+        "Added: go.mod",
+        "Added: go.sum",
+        "Added: internal/server/server.go",
+        "Added: internal/server/server_test.go",
+        "Added: scripts/checks.sh",
+        "Added: scripts/programs.sh"
+      ]
+    }
+  },
+
+  "fails": {
+    "a program named as the site it has": {
+      "git": [["init", "-q"]],
+      "before": {"chores-site/astro.config.mjs": "export default {};\n"},
+      "run": "--program chores-site",
+      "prints": "start-app: a program and the site can't share a name, and the app has one already: chores-site"
+    },
+    "a site named as a program it has": {
+      "git": [["init", "-q"]],
+      "before": {"cmd/chores-program/main.go": "package main\n"},
+      "run": "--site chores-program",
+      "prints": "start-app: a program and the site can't share a name, and the app has one already: chores-program"
+    },
+    "not a git repo": {
+      "git": [],
+      "before": {},
+      "run": "--program chores-program",
+      "prints": "start-app: not a git repo: <root>"
+    },
+    "neither a program nor a site": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "run": "",
+      "prints": "start-app: give at least one --program or the --site"
+    },
+    "a name in capitals": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "run": "--program Chores",
+      "prints": "start-app: a name is lower case letters and digits, its words joined by hyphens: Chores"
+    },
+    "a name with an underscore and one ending in a hyphen": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "run": "--program chores_program --site chores-",
+      "prints": "start-app: a name is lower case letters and digits, its words joined by hyphens: chores_program, chores-"
+    },
+    "a name given twice": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "run": "--program chores --site chores",
+      "prints": "start-app: a name is given twice: chores"
+    },
+    "two sites at once": {
+      "git": [["init", "-q"]],
+      "before": {},
+      "run": "--site a-site --site b-site",
+      "prints": "start-app: there would be two sites: a-site, b-site"
+    },
+    "a site beside the one it has": {
+      "git": [["init", "-q"]],
+      "before": {"old-site/astro.config.mjs": "export default {};\n"},
+      "run": "--program chores-program --site new-site",
+      "prints": "start-app: there would be two sites: new-site, old-site"
+    }
+  }
+}

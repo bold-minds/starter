@@ -1,0 +1,13 @@
+  __SITE__:
+    build: ./__SITE__
+    # A program the site calls goes under depends_on, `<program>: { condition: service_healthy }`, and its address
+    # on Compose's own network, http://<program>:8080, under environment.
+    ports: ["127.0.0.1::4321"]
+    stop_grace_period: 1s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4321/"]
+      interval: 250ms
+      timeout: 2s
+      retries: 40
+      start_period: 30s
+      start_interval: 250ms

@@ -1,0 +1,38 @@
+# `task validate` before a pull request; CI runs the same. Needs Task and uv: uv fetches the pinned Python, ruff and
+# coverage. Each step runs alone too: task lint, unit, coverage.
+version: "3"
+
+vars:
+  PYTHON: "3.14"            # ruff.toml's target-version
+  RUFF_VERSION: 0.17.7      # ruff.toml's required-version
+  COVERAGE_VERSION: 7.16.2
+  COVERAGE_MIN: 80          # override on the command line: task validate COVERAGE_MIN=90
+  RUN: uv run --no-project --python {{.PYTHON}}
+
+tasks:
+  validate:
+    desc: "Every check in order: lint, unit, coverage"
+    cmds:
+      - task: lint
+      - task: unit
+      - task: coverage
+
+  lint:
+    desc: "Lint and format check: ruff with every rule on"
+    cmds:
+      - uvx ruff@{{.RUFF_VERSION}} check .
+      - uvx ruff@{{.RUFF_VERSION}} format --check .
+
+  unit:
+    desc: "The unit tests of the tools, tools/tests/test_*.py"
+    cmds:
+      - "{{.RUN}} python -m unittest discover -s tools/tests -t ."
+
+  coverage:
+    desc: "Line and branch coverage of the tools by their unit tests, at least COVERAGE_MIN percent"
+    cmds:
+      - rm -f .coverage
+      - >-
+        {{.RUN}} --with coverage=={{.COVERAGE_VERSION}} python -m coverage run --branch --source tools
+        --omit "tools/tests/*" -m unittest discover -s tools/tests -t . -q
+      - "{{.RUN}} --with coverage=={{.COVERAGE_VERSION}} python -m coverage report --show-missing --fail-under {{.COVERAGE_MIN}}"

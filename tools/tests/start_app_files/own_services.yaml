@@ -1,0 +1,22 @@
+services: # the app's own
+  db:
+    image: postgres:17
+
+  chores-program:
+    build:
+      context: .
+      dockerfile: docker/chores-program.Dockerfile
+    command: ["-addr", ":8080", "-data", "/data"]
+    ports: ["127.0.0.1::8080"]
+    tmpfs: ["/data:mode=1777"]
+    stop_grace_period: 1s
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      interval: 250ms
+      timeout: 1s
+      retries: 40
+      start_period: 30s
+      start_interval: 250ms # probed this often while it starts: a restart is waited on for a second, not Docker's five
+
+volumes:
+  data:

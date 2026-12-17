@@ -1,0 +1,78 @@
+# The checks on every pull request and every push to main: the same `task validate` a laptop runs, and a trial that
+# makes a throwaway app with start-app and runs its own `task setup` and `task validate`. Every action is pinned to a
+# commit.
+name: checks
+
+"on":
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer run on the same pull request cancels the older one; every push to main runs to its verdict.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: 3.49.1
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: task validate
+
+  # A fresh app, one program and a site, as start-app makes it: its setup and its checks, lint, build, unit tests,
+  # Docker Compose and coverage, must pass as it comes.
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The Go modules and build cache, keyed by the go.sum every app starts with.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: standard/go/go.sum
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: standard/site/package-lock.json
+      # The browser the app's `task setup` installs, keyed by the lock file that pins Playwright.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('standard/site/package-lock.json') }}
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: 3.49.1
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # start-app runs through uv, which fetches the pinned Python.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Make the throwaway app
+        run: |
+          app="$RUNNER_TEMP/chores"
+          mkdir "$app"
+          git -C "$app" init -q
+          bin/start-app "$app" --program chores-program --site chores-site
+          echo "APP=$app" >> "$GITHUB_ENV"
+      - name: Its task setup
+        run: cd "$APP" && task setup
+      # golangci-lint, which `task setup` installs with go install, on the PATH.
+      - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: The browser's system libraries
+        run: cd "$APP/chores-site" && npx playwright install-deps chromium
+      # The behavior and e2e tests run against the programs Docker Compose starts: ubuntu-24.04 has Docker and Compose v2.
+      - name: Docker Compose
+        run: docker compose version
+      - name: Its task validate
+        run: cd "$APP" && task validate

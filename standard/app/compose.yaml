@@ -1,0 +1,29 @@
+# The app as the behavior and e2e tests start it: each program built from its docker/<program>.Dockerfile, the site
+# from its own Dockerfile, started by `docker compose up --wait`. The tests run against these (`task behavior`,
+# `task e2e`), never against a program a test starts itself, and side by side, on up to COPIES copies of every service
+# below (scripts/programs.sh), copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>" on a network of its own.
+# A test takes a copy no other test is using and restarts it: a program keeps its data in a tmpfs, which the restart
+# empties, so `docker compose -p <copy> restart --timeout 1` then `docker compose -p <copy> up --wait --no-build
+# --no-recreate` is the empty start each scenario begins from (the `up` starts a copy no test has used yet). The app
+# has no hook for tests: a program only reads and writes /data.
+# Each port is published on a free port of 127.0.0.1, a new one at each restart: a test asks for it after the restart
+# (`docker compose -p <copy> port <service> <port>`). A program that is killed by SIGTERM at once (every Go program
+# that handles it) restarts in about a second.
+services:
+  # mocks is the fake of every service the app calls that the tests don't start: an outside web service such as an
+  # API, or a program of the app's own that isn't built yet. It is mmock, a widely used mock server, never a server
+  # written for the tests. Its mocks are files under testdata/mocks/: a request to match, the response, a delay. A
+  # program reaches it by a setting given here, a flag or an environment variable naming http://mocks:8083, and
+  # depends on it being healthy. Each copy has its own, restarted with the rest, so what one test's requests did is
+  # gone before the next.
+  # mocks:
+  #   image: jordimartin/mmock:v4.3.13@sha256:bdd43fb26679bf2a9f24028c05144ac08cdb2c8d2b1e6c88d91cb07e028ec6bb
+  #   command: ["-server-ip", "0.0.0.0", "-console-ip", "0.0.0.0", "-server-statistics=false"]
+  #   volumes: ["./testdata/mocks:/config:ro"]
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8082/"]
+  #     interval: 250ms
+  #     timeout: 1s
+  #     retries: 40
+  #     start_period: 30s
+  #     start_interval: 250ms

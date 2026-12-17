@@ -1,0 +1,27 @@
+# The Python lint and format, run by `task lint`. Every rule is on, preview rules included; a rule is off only when it
+# clashes with another rule or with the chosen test framework, or costs more than it gives, with the reason beside it.
+# The version is pinned because it decides which rules exist; the Taskfile's RUFF_VERSION matches.
+required-version = "==0.17.7"
+target-version = "py314" # the Taskfile's PYTHON
+line-length = 120        # the same width as the Go standard's lll
+preview = true
+
+[lint]
+select = ["ALL"]
+ignore = [
+  # clashes with ruff format, which decides trailing commas
+  "missing-trailing-comma",
+  # clashes with blank-line-before-class-docstring; one of the two must go
+  "incorrect-blank-line-before-class-docstring",
+  # clashes with multiline-docstring-summary-on-separate-line (summary on the first line); one of the two must go
+  "multiline-docstring-summary-on-first-line",
+  # tests use the standard library's unittest, whose assert methods give the failure messages
+  "pytest-unittest-assertion",
+  "pytest-unittest-raises-assertion",
+  # asks every function for a `Returns:` section, which made a docstring longer than the short function under it; a
+  # docstring's own sentence says what comes back
+  "missing-docstring-returns-section",
+]
+
+[lint.flake8-copyright]
+author = "Bold Minds" # the LICENSE's holder; every file starts with its copyright line
