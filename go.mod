@@ -1,6 +1,9 @@
-module github.com/bold-minds/starter/server
+module github.com/bold-minds/starter
 
 go 1.26.0
+
+// The site is not Go: its node_modules can hold .go files.
+ignore ./site
 
 require (
 	github.com/cucumber/godog v0.16.0

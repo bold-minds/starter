@@ -3,7 +3,7 @@ import { within } from "@testing-library/dom";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { JSDOM } from "jsdom";
 import { expect, test } from "vitest";
-import Index from "../../src/pages/index.astro";
+import Index from "./index.astro";
 
 test("the first page is titled with the site's name and says it", async () => {
   // Arrange

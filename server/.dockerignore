@@ -1,5 +1,0 @@
-Dockerfile
-.dockerignore
-.golangci.yml
-features
-**/*_test.go

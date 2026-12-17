@@ -1,6 +1,6 @@
 # starter
 
-The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, in `server/`, a Go module of its own, answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page, its tests and their configs in `site/tests/`. Each has a unit test; the linters have their rules on; the behavior and end-to-end tests run against copies of the app in Docker Compose; and GitHub runs the same `task validate` on every pull request.
+The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, Go at the repo's root (`cmd/server/`, with its HTTP server in `internal/`), answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page. Each has a unit test beside its code; the behavior and end-to-end tests go in `tests/behavior/` and `tests/e2e/`, a folder for the program's and one for the site's, and run against copies of the app in Docker Compose; the linters have their rules on; and GitHub runs the same `task validate` on every pull request.
 
 An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`. appz's skills make that copy and fit it to the app.
 

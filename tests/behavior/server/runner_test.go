@@ -1,10 +1,11 @@
 //go:build behavior
 
-// Package features_test runs the .feature files in this folder with godog, against the app as Docker Compose runs
-// it from compose.yaml: it starts no program itself. scripts/programs.sh readies up to COPIES copies of the app, copy
-// <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>". Each scenario takes a copy no other scenario is using,
-// restarts it on empty data and finds where each of its services listens, so COPIES scenarios run side by side.
-package features_test
+// Package server_test runs the server's .feature files, the ones in this folder, with godog, against the app as
+// Docker Compose runs it from compose.yaml: it starts no program itself. scripts/programs.sh readies up to COPIES
+// copies of the app, copy <n> the Compose project "$COMPOSE_PROJECT_NAME-<n>". Each scenario takes a copy no other
+// scenario is using, restarts it on empty data and finds where each of its services listens, so COPIES scenarios run
+// side by side.
+package server_test
 
 import (
 	"bufio"
@@ -103,10 +104,10 @@ func (c *appCopy) restart(ctx context.Context) error {
 	return nil
 }
 
-// compose runs one docker compose command on the copy, from the repo's root, two folders up, where compose.yaml is.
+// compose runs one docker compose command on the copy, from the repo's root, three folders up, where compose.yaml is.
 func (c *appCopy) compose(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "docker", append([]string{"compose", "-p", c.project}, args...)...)
-	cmd.Dir = "../.."
+	cmd.Dir = "../../.."
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

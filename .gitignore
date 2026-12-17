@@ -3,6 +3,6 @@
 /site/node_modules/
 /site/.astro/
 /site/dist/
-/site/tests/.features-gen/
-/site/tests/test-results/
-/site/tests/playwright-report/
+/site/.features-gen/
+/site/test-results/
+/site/playwright-report/

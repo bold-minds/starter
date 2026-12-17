@@ -2,16 +2,22 @@
 # Each step of validate runs alone: task lint, build, unit, behavior, e2e, coverage.
 # Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
 #
-# The Go program is the folder holding go.mod, server/, its programs the folders of its cmd/, each with its main.go;
-# the site is the folder holding astro.config.mjs, site/.
+# Go is at the root: its programs are the folders of cmd/, each with its main.go, and their shared code is internal/.
+# The site is the folder holding astro.config.mjs, site/.
 #
-# Where tests go:
-#   unit      Go: `_test.go` beside the code. Site: `<name>.test.ts` beside the file in src/, or a page's in
-#             tests/pages/, since Astro makes a route of every file in src/pages/; run by Vitest.
-#   behavior  Gherkin: each scenario's Given/When/Then as its story words it. Go: server/features/*.feature, run by
-#             godog from server/features/runner_test.go. Site: site/tests/features/*.feature, their steps in
-#             site/tests/features/steps/, run by playwright-bdd.
-#   e2e       Go: test files starting `//go:build e2e`. Site: site/tests/e2e/*.spec.ts, run by Playwright.
+# Where tests go: unit tests beside the code they test; every other kind in tests/, a folder for each kind, and in it
+# a folder for each side, the program's (server/) and the site's (site/).
+#   unit      Go: `_test.go` beside the code. Site: `<name>.test.ts` beside the file in src/, and a page's as
+#             src/pages/_<page>.test.ts, since Astro makes a route of every file in src/pages/ but one whose name
+#             starts with _; run by Vitest.
+#   behavior  Gherkin: each scenario's Given/When/Then as its story words it. Go: tests/behavior/server/*.feature,
+#             run by godog from tests/behavior/server/runner_test.go. Site: tests/behavior/site/*.feature, their steps
+#             in tests/behavior/site/steps/*.mts, run by playwright-bdd.
+#   e2e       Go: test files starting `//go:build e2e` in tests/e2e/server/. Site: tests/e2e/site/*.spec.ts, run by
+#             Playwright.
+# The site's browser tests import only from site/programs.ts: Node finds a package from the importing file's folder up,
+# and the site's packages are in site/node_modules. Prettier and `astro check` cover them; ESLint, which lints no file
+# outside its config's folder, doesn't.
 # Behavior and e2e tests run against the app's programs, which Docker Compose starts from compose.yaml (Docker with
 # Compose v2 is needed): `task behavior` and `task e2e` bring them up and down themselves, COPIES copies of them.
 # Each scenario and each e2e test takes a copy no other test is using and starts from it restarted on empty data
@@ -41,12 +47,7 @@ tasks:
   setup:
     desc: 'Install what the app and its checks need: the Go modules and golangci-lint, the site packages and a browser'
     cmds:
-      - |
-        for mod in */go.mod; do
-          [ -f "$mod" ] || continue
-          (cd "${mod%/*}" && go mod download) || exit 1
-          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} || exit 1
-        done
+      - if [ -f go.mod ]; then go mod download && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}}; fi
       - |
         for config in */astro.config.mjs; do
           [ -f "$config" ] || continue
@@ -61,11 +62,11 @@ tasks:
     cmds:
       - |
         port={{.RUN_PORT}}
-        for main in */cmd/*/main.go; do
+        for main in cmd/*/main.go; do
           [ -f "$main" ] || continue
-          module="${main%%/*}" && program="${main%/main.go}" && program="${program##*/}"
+          program="${main%/main.go}" && program="${program#cmd/}"
           echo "$program: http://127.0.0.1:$port"
-          (cd "$module" && go run "./cmd/$program" -addr "127.0.0.1:$port" -data "../.data/$program") &
+          go run "./cmd/$program" -addr "127.0.0.1:$port" -data ".data/$program" &
           port=$((port + 1))
         done
         for config in */astro.config.mjs; do

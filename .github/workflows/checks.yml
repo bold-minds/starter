@@ -1,6 +1,6 @@
 # The checks on every pull request and every push to main: `task setup`, then the same `task validate` a laptop runs,
 # whose checks run side by side (scripts/checks.sh). What setup downloads is kept between runs: Go's modules and build
-# cache (golangci-lint's build too), the npm cache, and the browser. The Go program is server/, the site site/.
+# cache (golangci-lint's build too), the npm cache, and the browser. Go is at the root, the site in site/.
 # Every action is pinned to a commit.
 name: checks
 
@@ -24,9 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
-          go-version-file: server/go.mod
+          go-version-file: go.mod
           cache: true # the module and build caches, keyed by go.sum
-          cache-dependency-path: server/go.sum
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

@@ -1,0 +1,6 @@
+.git
+.checks
+.data
+site
+tests
+**/*_test.go

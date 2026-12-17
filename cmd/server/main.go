@@ -12,7 +12,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/bold-minds/starter/server/internal/server"
+	"github.com/bold-minds/starter/internal"
 )
 
 func main() {
@@ -39,7 +39,7 @@ func run(ctx context.Context, args []string, logs io.Writer) int {
 	}
 	if err == nil {
 		log.Info("listening", "addr", ln.Addr().String())
-		err = server.Serve(ctx, ln)
+		err = internal.Serve(ctx, ln)
 	}
 	if err != nil {
 		log.Error("stopped", "error", err)

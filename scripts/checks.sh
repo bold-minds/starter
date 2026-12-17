@@ -8,9 +8,10 @@
 # per copy at a time (scripts/programs.sh says what a copy is).
 # Settings come from the environment; the Taskfile passes its vars (`task validate COVERAGE_MIN=85`): COVERAGE_MIN,
 # TEST_TIMEOUT, COVERAGE_EXCLUDE (Go paths left out of coverage: wiring) and COPIES.
-# A step checks Go when a folder holds go.mod, the Go program's own module, and the site when a folder holds
-# astro.config.mjs and package.json. The behavior and e2e steps need Docker with Compose v2 when the repo has a
-# compose.yaml.
+# A step checks Go when go.mod is at the root, and the site when a folder holds astro.config.mjs and package.json. Go's
+# commands name the Go folders, cmd/ and internal/ for the program and tests/ for its behavior and e2e tests, never
+# ./..., so they never look in the site's folder. The behavior and e2e steps need Docker with Compose v2 when the repo
+# has a compose.yaml.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 # Compose names its images after the project, by default the folder; a folder name like "app_" would give an image
@@ -20,7 +21,10 @@ export COPIES="${COPIES:-4}"
 COVERAGE_MIN="${COVERAGE_MIN:-80}" TEST_TIMEOUT="${TEST_TIMEOUT:-10m}"
 COVERAGE_EXCLUDE="${COVERAGE_EXCLUDE:-/cmd/}"
 SITE="$(compgen -G '*/astro.config.mjs' | head -1)" && SITE="${SITE%/astro.config.mjs}" # the site's folder, or none
-GO="$(compgen -G '*/go.mod' | head -1)" && GO="${GO%/go.mod}" # the Go program's folder, or none
+# go_dirs <folder>...: each folder that is there, as Go's pattern for it and all below it.
+go_dirs() { local d; for d in "$@"; do [ ! -d "$d" ] || echo "./$d/..."; done; }
+mapfile -t GO_CODE < <(go_dirs cmd internal) # the program's packages: built, unit tested, covered
+mapfile -t GO_ALL < <(go_dirs cmd internal tests) # those and the behavior and e2e tests' Go: linted
 STEPS="lint build unit behavior e2e coverage"
 OUT=.checks # this run's coverage files; gitignored
 RUN="$(mktemp -d)" # while the checks run: each part's output (<part>.log) and its tally (<part>.tally)
@@ -43,48 +47,51 @@ check() {
 skip() { echo skip >>"$RUN/$part.tally" && echo "  ⏭️  $1: $2"; }
 note() { echo "$*" >&3; }
 
-has_go() { [ -n "$GO" ]; }
-go_() { (cd "$GO" && "$@"); }
+has_go() { [ -f go.mod ]; }
 has_site() { [ -n "$SITE" ] && [ -f "$SITE/package.json" ]; }
 site() { (cd "$SITE" && "$@"); }
-# tagged <tag>: the Go program's packages with a test file starting `//go:build <tag>`, from its folder.
-tagged() { (cd "$GO" && git ls-files -co --exclude-standard -- '*_test.go' | xargs -r grep -lE "^//go:build .*\b$1\b" | xargs -r -n1 dirname | sort -u | sed 's#^#./#'); }
+# tagged <tag>: the Go folders' packages with a test file starting `//go:build <tag>`.
+tagged() { git ls-files -co --exclude-standard -- 'cmd/*_test.go' 'internal/*_test.go' 'tests/*_test.go' | xargs -r grep -lE "^//go:build .*\b$1\b" | xargs -r -n1 dirname | sort -u | sed 's#^#./#'; }
 has_files() { compgen -G "$1" >/dev/null; }
 
 gofmt_clean() { local bad; bad="$(git ls-files -co --exclude-standard -- '*.go' | xargs -r gofmt -l)"; [ -z "$bad" ] || { echo "run gofmt -w on:"; echo "$bad"; return 1; }; }
 readme() { [ -f README.md ] || { echo "no README.md: say what the app is and how to start it"; return 1; }; }
 NO_SITE="no folder holds astro.config.mjs and package.json"
-NO_GO="no folder holds go.mod"
-# site_lacks <what>: why a check of the site skips: the app has no site, or the site has no <what>.
-site_lacks() { if has_site; then echo "no $1 in the site"; else echo "$NO_SITE"; fi; }
+NO_GO="no go.mod"
+# site_lacks <why>: why a check of the site skips: the app has no site, else <why>.
+site_lacks() { if has_site; then echo "$1"; else echo "$NO_SITE"; fi; }
 
-lint_go() { if has_go; then check "go: gofmt" gofmt_clean; check "go: golangci-lint" go_ golangci-lint run ./...; else skip go "$NO_GO"; fi; }
+lint_go() { if has_go; then check "go: gofmt" gofmt_clean; check "go: golangci-lint" golangci-lint run "${GO_ALL[@]}"; else skip go "$NO_GO"; fi; }
+# The site's browser tests in the repo's tests/ folder, from the site's folder: Prettier formats them and `astro check`
+# types them (tsconfig.json takes them in); ESLint lints no file outside the folder of its config.
+site_tests() { local d; for d in behavior e2e; do [ ! -d "tests/$d/$SITE" ] || echo "../tests/$d/$SITE"; done; }
 lint_site() {
   if has_site; then
-    check "site: prettier" site npx prettier --check .
+    local tests
+    mapfile -t tests < <(site_tests)
+    check "site: prettier" site npx prettier --check . "${tests[@]}"
     check "site: eslint" site sh -c 'npx astro sync && npx eslint . --max-warnings 0'
   else skip site "$NO_SITE"; fi
 }
 lint_docs() { check "docs: README.md" readme; }
 
-build_go() { if has_go; then check "go: build" go_ go build ./...; check "go: go.mod tidy" go_ go mod tidy -diff; else skip go "$NO_GO"; fi; }
+build_go() { if has_go; then check "go: build" go build "${GO_CODE[@]}"; check "go: go.mod tidy" go mod tidy -diff; else skip go "$NO_GO"; fi; }
 build_site() {
   if has_site; then check "site: astro check" site npx astro check; check "site: astro build" site npx astro build
   else skip site "$NO_SITE"; fi
 }
 
 go_unit() {
-  mkdir -p "$OUT" && go_ go test -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
-    -coverprofile="$PWD/$OUT/go.out" ./...
+  mkdir -p "$OUT" && go test -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
+    -coverprofile="$OUT/go.out" "${GO_CODE[@]}"
 }
 site_unit() {
-  rm -rf "$OUT/site-coverage" && site npx vitest run --config tests/vitest.config.ts --coverage \
-    --coverage.reporter=json-summary \
+  rm -rf "$OUT/site-coverage" && site npx vitest run --coverage --coverage.reporter=json-summary \
     --coverage.reporter=text --coverage.reportsDirectory="$PWD/$OUT/site-coverage"
 }
-site_unit_tests() { has_site && [ -n "$(find "$SITE/src" "$SITE/tests" -name '*.test.ts' 2>/dev/null | head -1)" ]; }
+site_unit_tests() { has_site && [ -n "$(find "$SITE/src" -name '*.test.ts' 2>/dev/null | head -1)" ]; }
 unit_go() { unit_ran=1; if has_go; then check "go: unit tests (race)" go_unit; else skip go "$NO_GO"; fi; }
-unit_site() { unit_ran=1; if site_unit_tests; then check "site: unit tests (vitest)" site_unit; else skip site "$(site_lacks '*.test.ts')"; fi; }
+unit_site() { unit_ran=1; if site_unit_tests; then check "site: unit tests (vitest)" site_unit; else skip site "$(site_lacks "no *.test.ts in $SITE/src")"; fi; }
 
 # Behavior and e2e tests run against copies of the app's programs, started by Docker Compose from compose.yaml (built
 # from their Dockerfiles, waited on until healthy) and taken down after. Each test takes a copy and restarts it on
@@ -97,30 +104,29 @@ trap 'programs_down; rm -rf "$RUN"' EXIT
 
 # go_tagged <tag>: the Go tests of one kind, each test file starting `//go:build <tag>`; one package at a time (-p 1),
 # since each spreads its tests over every copy.
-go_tagged() { tagged "$1" | go_ xargs -r go test -p 1 -count=1 -v -timeout "$TEST_TIMEOUT" -tags "$1"; }
-# Go's behavior tests are features/*.feature in the Go program's folder, run by a test file starting
-# `//go:build behavior`; without a scenario nothing starts the programs for them.
-go_behavior_here() { has_go && has_files "$GO/features/*.feature" && [ -n "$(tagged behavior)" ]; }
-site_behavior_here() { has_site && has_files "$SITE/tests/features/*.feature"; }
+go_tagged() { tagged "$1" | xargs -r go test -p 1 -count=1 -v -timeout "$TEST_TIMEOUT" -tags "$1"; }
+# Go's behavior tests are .feature files beside a runner, a test file starting `//go:build behavior`, under
+# tests/behavior/; without a scenario nothing starts the programs for them.
+go_features() { tagged behavior | while read -r d; do compgen -G "$d/*.feature"; done; }
+go_behavior_here() { has_go && [ -n "$(go_features)" ]; }
+# The site's browser tests are in the repo's tests/ folder, under the site's name.
+site_behavior_here() { has_site && has_files "tests/behavior/$SITE/*.feature"; }
 behavior_here() { go_behavior_here || site_behavior_here; }
-PLAYWRIGHT="--config tests/playwright.config.ts"
 step_behavior() {
   if go_behavior_here; then check "go: behavior tests (godog)" go_tagged behavior
-  else skip "go: behavior" "no features/*.feature, or no Go test file starts with //go:build behavior"; fi
+  else skip "go: behavior" "no .feature beside a Go test file that starts with //go:build behavior"; fi
   if site_behavior_here; then
-    check "site: behavior tests (playwright-bdd)" site sh -c \
-      "npx bddgen $PLAYWRIGHT && npx playwright test $PLAYWRIGHT --project behavior"
-  else skip "site: behavior" "$(site_lacks 'tests/features/*.feature')"; fi
+    check "site: behavior tests (playwright-bdd)" site sh -c 'npx bddgen && npx playwright test --project behavior'
+  else skip "site: behavior" "$(site_lacks "no tests/behavior/$SITE/*.feature")"; fi
 }
 go_e2e_here() { has_go && [ -n "$(tagged e2e)" ]; }
-site_e2e_here() { has_site && has_files "$SITE/tests/e2e/*.spec.ts"; }
+site_e2e_here() { has_site && has_files "tests/e2e/$SITE/*.spec.ts"; }
 e2e_here() { go_e2e_here || site_e2e_here; }
 step_e2e() {
   if go_e2e_here; then check "go: e2e tests" go_tagged e2e
   else skip "go: e2e" "no Go test file starts with //go:build e2e"; fi
-  # shellcheck disable=SC2086 # the config's flag and its path, two words
-  if site_e2e_here; then check "site: e2e tests (playwright)" site npx playwright test $PLAYWRIGHT --project e2e
-  else skip "site: e2e" "$(site_lacks 'tests/e2e/*.spec.ts')"; fi
+  if site_e2e_here; then check "site: e2e tests (playwright)" site npx playwright test --project e2e
+  else skip "site: e2e" "$(site_lacks "no tests/e2e/$SITE/*.spec.ts")"; fi
 }
 # tests <step>...: the behavior and e2e steps asked, one after the other, on the programs' copies, which come up first
 # when a step has tests to run on them and go down after.
@@ -144,18 +150,18 @@ coverage_go() {
 }
 go_coverage() {
   [ -n "$unit_ran" ] || go_unit >/dev/null 2>&1 || { echo "the unit tests fail: run task unit"; return 1; }
-  local counted="$PWD/$OUT/go-cover.counted" total
+  local counted="$OUT/go-cover.counted" total
   grep -vE "$COVERAGE_EXCLUDE" "$OUT/go.out" >"$counted"
   [ "$(wc -l <"$counted")" -gt 1 ] || { note "no Go statements to count"; return 0; }
-  total="$(go_ go tool cover -func="$counted" | awk '/^total:/ { sub("%", "", $3); print $3 }')"
+  total="$(go tool cover -func="$counted" | awk '/^total:/ { sub("%", "", $3); print $3 }')"
   note "Go coverage ${total}% (needs ${COVERAGE_MIN}%)"
   awk -v t="$total" -v m="$COVERAGE_MIN" 'BEGIN { exit !(t >= m) }' && return 0
   echo "Go coverage ${total}% is below ${COVERAGE_MIN}%. The least-covered functions:"
-  go_ go tool cover -func="$counted" | grep -v '^total:' | sort -k3 -n | head -10
+  go tool cover -func="$counted" | grep -v '^total:' | sort -k3 -n | head -10
   return 1
 }
 coverage_site() {
-  if site_unit_tests; then check "site: coverage ≥ ${COVERAGE_MIN}%" site_coverage; else skip site "$(site_lacks '*.test.ts')"; fi
+  if site_unit_tests; then check "site: coverage ≥ ${COVERAGE_MIN}%" site_coverage; else skip site "$(site_lacks "no *.test.ts in $SITE/src")"; fi
 }
 site_coverage() {
   [ -n "$unit_ran" ] || site_unit >/dev/null 2>&1 || { echo "the unit tests fail: run task unit"; return 1; }

@@ -1,5 +1,5 @@
-// Package server answers a program's HTTP calls: GET /health says it is up.
-package server
+// Package internal is the server's HTTP server: GET /health says it is up.
+package internal
 
 import (
 	"context"
