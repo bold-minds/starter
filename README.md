@@ -1,6 +1,6 @@
 # starter
 
-The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, Go at the repo's root (`cmd/server/`, with its HTTP server in `internal/`), answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page. Each has a unit test beside its code; the behavior and end-to-end tests go in `tests/behavior/` and `tests/e2e/`, a folder for the program's and one for the site's, and run against copies of the app in Docker Compose; the linters have their rules on; and GitHub runs the same `task validate` on every pull request.
+The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, Go at the repo's root (`cmd/server/`, with its HTTP server in `internal/`), answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page. Each has unit tests beside its code, and integration tests that take it as a whole through its entry points in the test's own process: the program's beside it in `cmd/server/`, started through `run` on a free port (including a request in flight when it stops still getting its answer), the site's in `site/integration/`, served from what `astro build` made. Tests that need the whole app in Docker Compose go in `tests/` at the root: `tests/behavior/`, `tests/e2e/` and `tests/chaos/`, a folder for the program's and one for the site's in each; the linters have their rules on; and GitHub runs the same `task validate` on every pull request.
 
 An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`. appz's skills make that copy and fit it to the app.
 
@@ -10,7 +10,7 @@ You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose
 
 - `task setup`: the Go modules and golangci-lint, the site's packages and a browser for its tests.
 - `task run`: the program on http://127.0.0.1:8080 and the site on http://localhost:4321, together; Ctrl-C stops both.
-- `task validate`: every check, side by side, as CI runs it: `task lint`, `build`, `unit`, `behavior`, `e2e` and `coverage`, each also alone. `Taskfile.yml` says where each kind of test goes.
+- `task validate`: every check, side by side, as CI runs it: `task lint`, `build`, `unit`, `integration`, `behavior`, `e2e` and `coverage`, each also alone. `Taskfile.yml` says where each kind of test goes.
 
 ## The site's packages
 

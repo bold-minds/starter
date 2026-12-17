@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The app's checks, the same on a laptop and in CI.
-#   scripts/checks.sh <step>...   run these steps: lint build unit behavior e2e coverage
+#   scripts/checks.sh <step>...   run these steps: lint build unit integration behavior e2e coverage
 # The checks run side by side, and each step is printed whole, in the order asked, once it is done. Side by side: Go's
-# lint, its build and its unit tests (then its coverage); the site's lint then its build (both write Astro's .astro/
-# folder, so one after the other) and its unit tests (then its coverage); and the app's programs, built and started
-# for the behavior tests and then the e2e tests, which spread their tests over up to COPIES copies of them, one test
-# per copy at a time (scripts/programs.sh says what a copy is).
+# lint, its build, its unit tests (then its coverage) and its integration tests; the site's lint, then its build (both
+# write Astro's .astro/ folder, so one after the other), then its integration tests (they serve what the build made),
+# and its unit tests (then its coverage); and the app's programs, built and started for the behavior tests and then
+# the e2e tests, which spread their tests over up to COPIES copies of them, one test per copy at a time
+# (scripts/programs.sh says what a copy is).
 # Settings come from the environment; the Taskfile passes its vars (`task validate COVERAGE_MIN=85`): COVERAGE_MIN,
 # TEST_TIMEOUT, COVERAGE_EXCLUDE (Go paths left out of coverage: wiring) and COPIES.
 # A step checks Go when go.mod is at the root, and the site when a folder holds astro.config.mjs and package.json. Go's
@@ -25,10 +26,10 @@ SITE="$(compgen -G '*/astro.config.mjs' | head -1)" && SITE="${SITE%/astro.confi
 go_dirs() { local d; for d in "$@"; do [ ! -d "$d" ] || echo "./$d/..."; done; }
 mapfile -t GO_CODE < <(go_dirs cmd internal) # the program's packages: built, unit tested, covered
 mapfile -t GO_ALL < <(go_dirs cmd internal tests) # those and the behavior and e2e tests' Go: linted
-STEPS="lint build unit behavior e2e coverage"
+STEPS="lint build unit integration behavior e2e coverage"
 OUT=.checks # this run's coverage files; gitignored
 RUN="$(mktemp -d)" # while the checks run: each part's output (<part>.log) and its tally (<part>.tally)
-unit_ran="" start="$(date +%s)"
+unit_ran="" site_built="" start="$(date +%s)"
 
 # check <label> <command>...: one check of the part running; its output shown when it fails, its notes (fd 3) always.
 check() {
@@ -77,7 +78,9 @@ lint_docs() { check "docs: README.md" readme; }
 
 build_go() { if has_go; then check "go: build" go build "${GO_CODE[@]}"; check "go: go.mod tidy" go mod tidy -diff; else skip go "$NO_GO"; fi; }
 build_site() {
-  if has_site; then check "site: astro check" site npx astro check; check "site: astro build" site npx astro build
+  if has_site; then
+    check "site: astro check" site npx astro check
+    check "site: astro build" site npx astro build && site_built=1
   else skip site "$NO_SITE"; fi
 }
 
@@ -86,12 +89,30 @@ go_unit() {
     -coverprofile="$OUT/go.out" "${GO_CODE[@]}"
 }
 site_unit() {
-  rm -rf "$OUT/site-coverage" && site npx vitest run --coverage --coverage.reporter=json-summary \
+  rm -rf "$OUT/site-coverage" && site npx vitest run --project unit --coverage --coverage.reporter=json-summary \
     --coverage.reporter=text --coverage.reportsDirectory="$PWD/$OUT/site-coverage"
 }
 site_unit_tests() { has_site && [ -n "$(find "$SITE/src" -name '*.test.ts' 2>/dev/null | head -1)" ]; }
 unit_go() { unit_ran=1; if has_go; then check "go: unit tests (race)" go_unit; else skip go "$NO_GO"; fi; }
 unit_site() { unit_ran=1; if site_unit_tests; then check "site: unit tests (vitest)" site_unit; else skip site "$(site_lacks "no *.test.ts in $SITE/src")"; fi; }
+
+# Integration tests: one side as a whole, through its entry points, in this process, with no Docker. Go's are the test
+# files starting `//go:build integration`, beside the program they start (cmd/<program>/). The site's are
+# <site>/integration/*.test.ts, Vitest's `integration` project, run on what `astro build` made: after the build step
+# in the same job, or after a build of their own when the step runs alone.
+go_integration() { tagged integration | xargs -r go test -race -count=1 -timeout "$TEST_TIMEOUT" -tags integration; }
+integration_go() {
+  if has_go && [ -n "$(tagged integration)" ]; then check "go: integration tests (race)" go_integration
+  else skip go "$(if has_go; then echo "no Go test file starts with //go:build integration"; else echo "$NO_GO"; fi)"; fi
+}
+site_integration() {
+  [ -n "$site_built" ] || site npx astro build >/dev/null 2>&1 || { echo "the site doesn't build: run task build"; return 1; }
+  site npx vitest run --project integration
+}
+integration_site() {
+  if has_site && has_files "$SITE/integration/*.test.ts"; then check "site: integration tests (vitest)" site_integration
+  else skip site "$(site_lacks "no integration/*.test.ts in $SITE")"; fi
+}
 
 # Behavior and e2e tests run against copies of the app's programs, started by Docker Compose from compose.yaml (built
 # from their Dockerfiles, waited on until healthy) and taken down after. Each test takes a copy and restarts it on
@@ -199,7 +220,8 @@ echo "🚀 Checks: $* | coverage min ${COVERAGE_MIN}% | up to ${COPIES} copies o
 job lint_go lint_docs
 job build_go
 job unit_go coverage_go
-job lint_site build_site
+job integration_go
+job lint_site build_site integration_site
 job unit_site coverage_site
 asked_tests=""
 for step in "$@"; do case "$step" in behavior | e2e) case " $asked_tests " in *" $step "*) ;; *) asked_tests="$asked_tests $step" ;; esac ;; esac; done

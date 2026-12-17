@@ -1,20 +1,27 @@
 # `task setup` once, `task run` to start the app, `task validate` before a pull request (CI runs it too).
-# Each step of validate runs alone: task lint, build, unit, behavior, e2e, coverage.
+# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, coverage.
 # Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
 #
 # Go is at the root: its programs are the folders of cmd/, each with its main.go, and their shared code is internal/.
 # The site is the folder holding astro.config.mjs, site/.
 #
-# Where tests go: unit tests beside the code they test; every other kind in tests/, a folder for each kind, and in it
-# a folder for each side, the program's (server/) and the site's (site/).
-#   unit      Go: `_test.go` beside the code. Site: `<name>.test.ts` beside the file in src/, and a page's as
-#             src/pages/_<page>.test.ts, since Astro makes a route of every file in src/pages/ but one whose name
-#             starts with _; run by Vitest.
-#   behavior  Gherkin: each scenario's Given/When/Then as its story words it. Go: tests/behavior/server/*.feature,
-#             run by godog from tests/behavior/server/runner_test.go. Site: tests/behavior/site/*.feature, their steps
-#             in tests/behavior/site/steps/*.mts, run by playwright-bdd.
-#   e2e       Go: test files starting `//go:build e2e` in tests/e2e/server/. Site: tests/e2e/site/*.spec.ts, run by
-#             Playwright.
+# Where tests go. Unit and integration tests live with their side and run in the test's own process, with no Docker;
+# tests/ at the root holds exactly what needs the whole app in Docker: tests/behavior/, tests/e2e/ and tests/chaos/,
+# each with a folder for each side, the program's (server/) and the site's (site/).
+#   unit         One package's public functions, beside the code. Go: `_test.go` beside it. Site: `<name>.test.ts`
+#                beside the file in src/, and a page's as src/pages/_<page>.test.ts, since Astro makes a route of every
+#                file in src/pages/ but one whose name starts with _; Vitest's `unit` project.
+#   integration  One side as a whole, through its entry points, every path, the technical ones too. Go: test files
+#                starting `//go:build integration` beside the program, cmd/<program>/, starting it through run() on a
+#                free port. Site: site/integration/*.test.ts, serving what `astro build` made in the test's process;
+#                Vitest's `integration` project.
+#   behavior     Gherkin: each scenario's Given/When/Then as its story words it. Go: tests/behavior/server/*.feature,
+#                run by godog from tests/behavior/server/runner_test.go. Site: tests/behavior/site/*.feature, their
+#                steps in tests/behavior/site/steps/*.mts, run by playwright-bdd.
+#   e2e          Journeys through the whole app. Go: test files starting `//go:build e2e` in tests/e2e/server/. Site:
+#                tests/e2e/site/*.spec.ts, run by Playwright.
+#   chaos        The whole app with a part of it failing on purpose: tests/chaos/server/, test files starting
+#                `//go:build chaos`, and tests/chaos/site/.
 # The site's browser tests import only from site/programs.ts: Node finds a package from the importing file's folder up,
 # and the site's packages are in site/node_modules. Prettier and `astro check` cover them; ESLint, which lints no file
 # outside its config's folder, doesn't.
@@ -77,7 +84,7 @@ tasks:
 
   validate:
     desc: 'Every check, side by side, each step printed whole and in order, with a summary'
-    cmds: [scripts/checks.sh lint build unit behavior e2e coverage]
+    cmds: [scripts/checks.sh lint build unit integration behavior e2e coverage]
 
   lint:
     desc: 'Format and lint: gofmt, golangci-lint, prettier, eslint; a README.md'
@@ -90,6 +97,10 @@ tasks:
   unit:
     desc: 'Unit tests: go test -race, vitest'
     cmds: [scripts/checks.sh unit]
+
+  integration:
+    desc: 'Integration tests, one side as a whole in the test process: go test -race -tags integration, vitest'
+    cmds: [scripts/checks.sh integration]
 
   behavior:
     desc: "Behavior tests: each scenario's Gherkin, run by godog and playwright-bdd against the Compose programs"

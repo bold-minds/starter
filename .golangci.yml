@@ -3,10 +3,12 @@ version: "2"
 
 run:
   relative-path-mode: wd
-  # Behavior and e2e test files carry these tags; lint them too.
+  # Integration, behavior, e2e and chaos test files carry these tags; lint them too.
   build-tags:
+    - integration
     - behavior
     - e2e
+    - chaos
 
 linters:
   default: none

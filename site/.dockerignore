@@ -5,6 +5,7 @@ dist
 test-results
 playwright-report
 **/*.test.ts
+integration
 playwright.config.ts
 programs.ts
 vitest.config.ts
