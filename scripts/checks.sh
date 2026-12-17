@@ -63,8 +63,8 @@ NO_GO="no go.mod"
 site_lacks() { if has_site; then echo "$1"; else echo "$NO_SITE"; fi; }
 
 lint_go() { if has_go; then check "go: gofmt" gofmt_clean; check "go: golangci-lint" golangci-lint run "${GO_CODE[@]}"; else skip go "$NO_GO"; fi; }
-# The site and tests/ are linted from the root's eslint.config.js; the site is formatted by its own Prettier config,
-# tests/ and the root's files by Prettier's defaults.
+# The site and tests/ are linted from the root's eslint.config.js and formatted by the Prettier config in the root's
+# package.json, both with the root's packages.
 eslint_site() { site npx astro sync && npx eslint eslint.config.js "$SITE" --max-warnings 0; }
 lint_site() {
   if has_site; then

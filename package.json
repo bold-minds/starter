@@ -5,12 +5,41 @@
     "site"
   ],
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
+    "eslint": "10.16.0",
+    "eslint-plugin-astro": "3.2.3",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.15.0",
     "playwright-bdd": "9.2.1",
-    "typescript": "6.0.3"
+    "prettier": "3.10.2",
+    "prettier-plugin-astro": "1.1.2",
+    "prettier-plugin-svelte": "4.2.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
   },
   "overrides": {
     "@astrojs/vite-plugin-astro": "0.1.4"
+  },
+  "prettier": {
+    "plugins": [
+      "prettier-plugin-astro",
+      "prettier-plugin-svelte"
+    ],
+    "overrides": [
+      {
+        "files": "*.astro",
+        "options": {
+          "parser": "astro"
+        }
+      },
+      {
+        "files": "*.svelte",
+        "options": {
+          "parser": "svelte"
+        }
+      }
+    ]
   }
 }
