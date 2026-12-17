@@ -1,0 +1,21 @@
+# starter
+
+The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, `server`, answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page. Each has a unit test; the linters have their rules on; the behavior and end-to-end tests run against copies of the app in Docker Compose; and GitHub runs the same `task validate` on every pull request.
+
+An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`, and records the tag it started from. appz's skills make that copy and fit it to the app.
+
+## Run and check it
+
+You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose v2.
+
+- `task setup`: the Go modules and golangci-lint, the site's packages and a browser for its tests.
+- `task run`: the program on http://127.0.0.1:8080 and the site on http://localhost:4321, together; Ctrl-C stops both.
+- `task validate`: every check, side by side, as CI runs it: `task lint`, `build`, `unit`, `behavior`, `e2e` and `coverage`, each also alone. `Taskfile.yml` says where each kind of test goes.
+
+## The site's packages
+
+They are pinned in `site/package.json`, and its lock file is kept in the repo, since npm 10, which comes with Node 22, fails at writing it fresh. `@astrojs/vite-plugin-astro`, a package of astro's own, is held at 0.1.4 by `overrides`: 0.1.5 breaks astro 7.4.14's build (the server can't resolve a `client:load` component). Drop the override when astro is bumped. After changing a package, write the lock again in `site/`:
+
+```
+npx -y npm@11.21.3 install --package-lock-only
+```

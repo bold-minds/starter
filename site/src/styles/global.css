@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+/* The site's colours and type, in one place: a page or a component uses them by their names, such as bg-paper,
+   text-ink, text-brand and font-body, never by a value of its own. */
+@theme {
+  --color-brand: oklch(0.52 0.12 160);
+  --color-ink: oklch(0.24 0.01 160);
+  --color-muted: oklch(0.5 0.01 160);
+  --color-paper: oklch(0.98 0.005 90);
+  --color-line: oklch(0.92 0.01 90);
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+}

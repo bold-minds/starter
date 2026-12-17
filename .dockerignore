@@ -1,0 +1,9 @@
+.git
+.checks
+.data
+*/node_modules
+*/dist
+*/.astro
+*/.features-gen
+*/test-results
+*/playwright-report
