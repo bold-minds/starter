@@ -1,20 +1,40 @@
 # starter
 
-The same start for every app: a Go program and an Astro site with Svelte and Tailwind, both of which start, with every check already in place and passing. The program, Go at the repo's root (`cmd/server/`, with its HTTP server in `internal/`), answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page. Each has unit tests beside its code, and integration tests that take it as a whole through its entry points in the test's own process: the program's beside it in `cmd/server/`, started through `run` on a free port (including a request in flight when it stops still getting its answer), the site's in `site/integration/`, served from what `astro build` made. Tests against the whole app running in Docker Compose go in `tests/` at the root, all TypeScript with Playwright: `tests/behavior/` (Gherkin scenarios, with playwright-bdd), `tests/e2e/` (journeys) and `tests/chaos/` (a part of the app failing on purpose). Each test drives the browser on the site, calls the server's API with Playwright's request client, or both: `tests/programs.ts` gives it both addresses; the linters have their rules on; and GitHub runs the same `task validate` on every pull request.
+The same start for every app: a Go program and an Astro site with Svelte and Tailwind. Both of them start, and every check is already in place and passing. The program is Go at the repo's root (`cmd/server/`, with its HTTP server in `internal/`). It answers `/health`, takes `-addr` and `-data`, and stops on SIGTERM. The site, in `site/`, has one place for its colours and type and a first page.
 
-An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`. appz's skills make that copy and fit it to the app.
+Each side has unit tests beside its code, and integration tests that run it as a whole through its entry points, in the test's own process. The program's integration tests sit beside it in `cmd/server/` and start it through `run` on a free port, including the case where a request is still in flight when it stops and still gets its answer. The site's are in `site/integration/` and serve what `astro build` made. Tests against the whole app running in Docker Compose go in `tests/` at the root, all of them TypeScript with Playwright: `tests/behavior/` for Gherkin scenarios (with playwright-bdd), `tests/e2e/` for journeys, and `tests/chaos/` for a part of the app failing on purpose. A test can drive the browser on the site, call the server's API with Playwright's request client, or both, and `tests/programs.ts` gives it both addresses. GitHub runs the same `task validate` on every pull request.
+
+An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`.
 
 ## Run and check it
 
 You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose v2.
 
-- `task setup`: the Go modules and golangci-lint, the site's packages and a browser for its tests.
-- `task run`: the program on http://127.0.0.1:8080 and the site on http://localhost:4321, together; Ctrl-C stops both.
-- `task validate`: every check, side by side, as CI runs it: `task lint`, `build`, `unit`, `integration`, `behavior`, `e2e` and `coverage`, each also alone. `Taskfile.yml` says where each kind of test goes.
+- `task setup` installs the Go modules and golangci-lint, the site's packages, and a browser for the tests.
+- `task run` starts the program on http://127.0.0.1:8080 and the site on http://localhost:4321 together. Ctrl-C stops both.
+- `task validate` runs every check side by side, as CI does: `task lint`, `build`, `unit`, `integration`, `behavior`, `e2e`, `chaos` and `coverage`, each of which also runs alone. `Taskfile.yml` says where each kind of test goes.
+- `task behavior NAME="<scenario name>"` runs only the scenario with that name, wherever it is. `task e2e NAME=...` and `task chaos NAME=...` do the same for a journey or a chaos test. If no test has that name, the task fails without starting the app.
+- `task faults` checks that the checks catch what they are for. It copies the repo to a temporary folder, plants one fault of each kind there, and checks that the step meant to catch it goes red: a lint error, a type error, a failing unit test, a failing scenario, a failing journey, and code no test runs. It takes a few minutes, so it isn't part of `task validate`. CI runs it as its own workflow when the checks change.
+
+## The results
+
+Each test step also writes its results to `.checks/`, which git ignores, so a tool can read them instead of the printed text. A step deletes its old files before it runs, so whatever is there came from the latest run of that step.
+
+| File | What it holds |
+|---|---|
+| `unit-go.json`, `integration-go.json` | `go test -json`: one JSON object a line, for each test's start, output and result |
+| `unit-site.json`, `integration-site.json` | Vitest's JSON report |
+| `behavior.json` | Cucumber JSON: each scenario's name, and each step's result |
+| `e2e.json`, `chaos.json` | Playwright's JSON report |
+| `coverage.json` | `{"go": 91.2, "site": 88.0}`: the percent of Go's statements and of the site's lines that the unit tests run, or `null` for a side the app doesn't have. The file is missing when a side's coverage couldn't be measured |
+
+## The lint
+
+Every rule is on. `.golangci.yml` starts from all of golangci-lint's linters, with all of govet's analyzers and revive's rules, and `eslint.config.js` starts from the `all` configs of ESLint, typescript-eslint, eslint-plugin-astro and eslint-plugin-svelte. A rule is off or narrowed only where the config says why, beside it. Prettier decides how the site and the tests are laid out. The limits are 50 lines a function, 400 lines a Go file and 250 a site file, four parameters, and a complexity of 15. JSON fields are snake_case, and Fiber v3 is the only web framework. A `//nolint` or `eslint-disable` comment has to name one rule and say why.
 
 ## The packages
 
-What the site builds, runs and unit-tests with is pinned in `site/package.json`; the lint and format packages, with their config (`eslint.config.js`, and Prettier's in `package.json`), and those of `tests/` (Playwright, playwright-bdd, TypeScript) in the root's `package.json`, which holds the site as an npm workspace. The lock file, `.npmrc` (`ignore-scripts=true`: no package runs scripts as it installs) and `node_modules` are at the root, where `tests/` and the root's `eslint.config.js` find them too; `npm ci` runs there. The lock file is kept in the repo, since npm 10, which comes with Node 22, fails at writing it fresh. `@astrojs/vite-plugin-astro`, a package of astro's own, is held at 0.1.4 by `overrides` in the root's `package.json`, the only place npm honours them in a workspace: 0.1.5 breaks astro 7.4.14's build (the server can't resolve a `client:load` component). Drop the override when astro is bumped. After changing a package, write the lock again at the root:
+What the site builds, runs and unit-tests with is pinned in `site/package.json`. The lint and format packages, with their config (`eslint.config.js`, and Prettier's in `package.json`), and the packages of `tests/` (Playwright, playwright-bdd, TypeScript) are pinned in the root's `package.json`, which holds the site as an npm workspace. The lock file, `.npmrc` (`ignore-scripts=true`, so no package runs scripts as it installs) and `node_modules` are at the root, where `tests/` and the root's `eslint.config.js` find them too, and `npm ci` runs there. The lock file is kept in the repo, because npm 10, which comes with Node 22, fails when it writes one fresh. `@astrojs/vite-plugin-astro`, one of astro's own packages, is held at 0.1.4 by `overrides` in the root's `package.json`, the only place npm honours them in a workspace: 0.1.5 breaks astro 7.4.14's build (the server can't resolve a `client:load` component). Drop the override when astro is bumped. After changing a package, write the lock again at the root:
 
 ```
 npx -y npm@11.21.3 install --package-lock-only
