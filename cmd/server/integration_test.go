@@ -57,12 +57,12 @@ func begin(t *testing.T, args ...string) *program {
 	rest := make(chan string, 1)
 
 	go func() {
-		var after strings.Builder
+		var after []string
 		for line := range logs {
-			after.WriteString(line)
+			after = append(after, line)
 		}
 
-		rest <- after.String()
+		rest <- strings.Join(after, "")
 	}()
 
 	return &program{stop: stop, code: code, rest: rest, addr: addr[1]}
