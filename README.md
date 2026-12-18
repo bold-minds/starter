@@ -14,7 +14,7 @@ You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose
 - `task run` starts the program on http://127.0.0.1:8080 and the site on http://localhost:4321 together. Ctrl-C stops both.
 - `task validate` runs every check side by side, as CI does: `task lint`, `build`, `unit`, `integration`, `behavior`, `e2e`, `chaos` and `coverage`, each of which also runs alone. `Taskfile.yml` says where each kind of test goes.
 - `task behavior NAME="<scenario name>"` runs only the scenario with that name, wherever it is. `task e2e NAME=...` and `task chaos NAME=...` do the same for a journey or a chaos test. If no test has that name, the task fails without starting the app.
-- `task faults` checks that the checks catch what they are for. It copies the repo to a temporary folder, plants one fault of each kind there, and checks that the step meant to catch it goes red: a lint error, a type error, a failing unit test, a failing scenario, a failing journey, and code no test runs. It takes a few minutes, so it isn't part of `task validate`. CI runs it as its own workflow when the checks change.
+- `task faults` checks that the checks catch what they are for. It copies the repo to a temporary folder, plants one fault of each kind there, and checks that the step meant to catch it goes red for that reason: a lint error, a type error, a failing unit test, a failing scenario, a failing journey, and code no test runs. It takes a few minutes, so it isn't part of `task validate`. CI runs it as its own workflow when the checks change.
 
 ## The results
 
@@ -22,7 +22,7 @@ Each test step also writes its results to `.checks/`, which git ignores, so a to
 
 | File | What it holds |
 |---|---|
-| `unit-go.json`, `integration-go.json` | `go test -json`: one JSON object a line, for each test's start, output and result |
+| `unit-go.json`, `integration-go.json` | `go test -json`, written by gotestsum, which go.mod pins as a Go tool: one JSON object a line, for each test's start, output and result |
 | `unit-site.json`, `integration-site.json` | Vitest's JSON report |
 | `behavior.json` | Cucumber JSON: each scenario's name, and each step's result |
 | `e2e.json`, `chaos.json` | Playwright's JSON report |
@@ -30,7 +30,7 @@ Each test step also writes its results to `.checks/`, which git ignores, so a to
 
 ## The lint
 
-Every rule is on. `.golangci.yml` starts from all of golangci-lint's linters, with all of govet's analyzers and revive's rules, and `eslint.config.js` starts from the `all` configs of ESLint, typescript-eslint, eslint-plugin-astro and eslint-plugin-svelte. A rule is off or narrowed only where the config says why, beside it. Prettier decides how the site and the tests are laid out. The limits are 50 lines a function, 400 lines a Go file and 250 a site file, four parameters, and a complexity of 15. JSON fields are snake_case, and Fiber v3 is the only web framework. A `//nolint` or `eslint-disable` comment has to name one rule and say why.
+Every rule is on. `.golangci.yml` starts from all of golangci-lint's linters, with all of govet's analyzers and revive's rules, and the Go code is formatted by gofmt, gofumpt, goimports, golines and swaggo; `golangci-lint fmt` applies them. `eslint.config.js` starts from the `all` configs of ESLint, typescript-eslint (whose rules that need types run on `.astro` files too), eslint-plugin-astro and eslint-plugin-svelte. It adds every accessibility rule for `.astro` files, from eslint-plugin-jsx-a11y-x, and eslint-plugin-eslint-comments, which checks the comments that turn a rule off. A rule is off or narrowed only where the config says why, beside it. Prettier decides how the site and the tests are laid out. The limits are 50 lines a function, 400 lines a Go file and 250 a site file, four parameters, and a complexity of 15. JSON fields are snake_case, and Fiber v3 is the only web framework. A `//nolint` or `// eslint-disable-next-line` comment has to name its rule and say why.
 
 ## The packages
 
