@@ -199,8 +199,11 @@ pick() {
   : >"$RUN/$kind.picked"
   "${kind}_here" || return 0
   if [ "$kind" = behavior ] && ! npx bddgen -c "$PLAYWRIGHT" >"$unlisted" 2>&1; then return 1; fi
+  # When the listing fails, Playwright's error is on stderr, or in its JSON report's errors when it got far enough to
+  # write one. A config that doesn't load stops it before it writes any JSON, so then only stderr says why.
   if ! npx playwright test -c "$PLAYWRIGHT" --project="$kind" --list --reporter=json >"$listed" 2>"$unlisted"; then
-    node -e 'for (const e of require(process.argv[1]).errors ?? []) console.log(e.message);' "$listed" >>"$unlisted" 2>&1
+    [ ! -s "$listed" ] ||
+      node -e 'for (const e of require(process.argv[1]).errors ?? []) console.log(e.message);' "$listed" >>"$unlisted" 2>&1
     return 1
   fi
   rm -f "$unlisted"
