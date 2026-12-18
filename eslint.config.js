@@ -149,10 +149,15 @@ export default defineConfig(
     },
   },
   {
-    // Astro files are checked for types by `astro check`, which reads them as Astro does; typescript-eslint's rules
-    // that need types can't get them for an .astro file.
+    // The script of an .astro file is TypeScript, typed by the site's tsconfig.json like the rest of the site.
     files: ["**/*.astro"],
-    extends: [ts.configs.disableTypeChecked],
+    languageOptions: {
+      parserOptions: {
+        parser: ts.parser,
+        extraFileExtensions: [".astro"],
+        project: ["./site/tsconfig.json"],
+      },
+    },
   },
   {
     // Astro's own env.d.ts pulls its generated types in with a triple-slash reference.
