@@ -206,6 +206,18 @@ export default defineConfig(
     },
   },
   {
+    // Off in tests because it clashes with how they are written: a test spells out the values it uses and expects,
+    // such as port 0 for any free port or the status 404, and a name for each would hide what the test checks.
+    files: ["**/*.test.ts", "tests/**/*.ts"],
+    rules: { "@typescript-eslint/no-magic-numbers": "off" },
+  },
+  {
+    // Off because it costs more than it gives: it puts an element's attributes in alphabetical order, where the
+    // usual order reads better, such as a meta tag's name before its content.
+    files: ["**/*.astro"],
+    rules: { "astro/sort-attributes": "off" },
+  },
+  {
     // Astro's own env.d.ts pulls its generated types in with a triple-slash reference.
     files: ["**/env.d.ts"],
     rules: { "@typescript-eslint/triple-slash-reference": "off" },

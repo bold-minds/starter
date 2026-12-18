@@ -9,7 +9,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -42,34 +41,44 @@ func begin(t *testing.T, args ...string) *program {
 	ctx, stop := context.WithCancel(t.Context())
 	t.Cleanup(stop)
 
-	logs, logw := io.Pipe()
+	logs := make(logLines, logLinesKept)
 	code := make(chan int, 1)
 
 	go func() {
-		code <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), logw)
+		code <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), logs)
 
-		assert.NoError(t, logw.Close())
+		close(logs)
 	}()
 
-	read := bufio.NewReader(logs)
-	line, err := read.ReadString('\n')
-	require.NoError(t, err)
-
+	line := <-logs
 	addr := listening.FindStringSubmatch(line)
 	require.Len(t, addr, 2, "the first log line names no address: %q", line)
 
 	rest := make(chan string, 1)
 
 	go func() {
-		after, failed := io.ReadAll(read)
-		if failed != nil {
-			after = fmt.Appendf(after, "reading the logs failed: %v", failed)
+		var after strings.Builder
+		for line := range logs {
+			after.WriteString(line)
 		}
 
-		rest <- string(after)
+		rest <- after.String()
 	}()
 
 	return &program{stop: stop, code: code, rest: rest, addr: addr[1]}
+}
+
+// logLines is where run logs in a test: it hands on each line run writes, since slog writes a line at a time.
+type logLines chan string
+
+// logLinesKept is how many lines run can log before the test reads them.
+const logLinesKept = 64
+
+// Write hands the line on.
+func (l logLines) Write(line []byte) (int, error) {
+	l <- string(line)
+
+	return len(line), nil
 }
 
 // ask sends one request to the program and returns the answer's status and body.
@@ -122,7 +131,7 @@ func TestRun_Succeeds(t *testing.T) {
 			assert.Equal(t, tt.body, body)
 			assert.DirExists(t, data)
 			server.stop()
-			assert.Equal(t, 0, <-server.code)
+			assert.Equal(t, exitStopped, <-server.code)
 			assert.Empty(t, <-server.rest)
 		})
 	}
@@ -170,7 +179,7 @@ func TestRun_Succeeds_WithARequestInFlight(t *testing.T) {
 	_, err = read.ReadByte()
 	require.ErrorIs(t, err, io.EOF,
 		"the server didn't close the connection after its last answer, as a stopping one does")
-	assert.Equal(t, 0, <-server.code)
+	assert.Equal(t, exitStopped, <-server.code)
 	assert.Empty(t, <-server.rest)
 }
 
@@ -230,23 +239,25 @@ func failedStarts(t *testing.T) []failedStart {
 
 	return []failedStart{
 		{
-			name: "a flag it doesn't take", args: []string{"-nope"}, code: 2,
+			name: "a flag it doesn't take", args: []string{"-nope"}, code: exitBadFlags,
 			logs: []string{"flag provided but not defined: -nope"},
 		},
 		{
-			name: "an address that isn't one", args: []string{"-addr", "nowhere", "-data", folder}, code: 1,
+			name: "an address that isn't one", args: []string{"-addr", "nowhere", "-data", folder}, code: exitFailed,
 			logs: []string{`msg="cannot start" error="address: listen tcp: address nowhere: missing port in address"`},
 		},
 		{
-			name: "its address is taken", args: []string{"-addr", takenAddress(t), "-data", folder}, code: 1,
+			name: "its address is taken", args: []string{"-addr", takenAddress(t), "-data", folder}, code: exitFailed,
 			logs: []string{`msg="cannot start" error="address: listen tcp `, "address already in use"},
 		},
 		{
-			name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: 1,
+			name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: exitFailed,
 			logs: []string{`msg="cannot start" error="data folder: mkdir `, "not a directory"},
 		},
 		{
-			name: "a data folder it can't write", args: []string{"-addr", "127.0.0.1:0", "-data", readOnly}, code: 1,
+			name: "a data folder it can't write",
+			args: []string{"-addr", "127.0.0.1:0", "-data", readOnly},
+			code: exitFailed,
 			logs: []string{
 				`msg="cannot start" error="data folder: open ` + readOnly + "/.writable-", "permission denied",
 			},
