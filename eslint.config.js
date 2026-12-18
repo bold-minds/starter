@@ -5,6 +5,7 @@
 // the code is laid out, so a rule about layout that Prettier also decides is off for that reason. The config sits at
 // the root because ESLint lints no file outside its config's folder. Types come from site/tsconfig.json and
 // tests/tsconfig.json.
+import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import js from "@eslint/js";
 import astro from "eslint-plugin-astro";
 import { defineConfig } from "eslint/config";
@@ -46,6 +47,23 @@ export default defineConfig(
   svelte.configs.all,
   // The Svelte plugin's own list of its rules about layout, which Prettier decides.
   svelte.configs.prettier,
+  // Comments that turn a rule off: the only kind allowed is `eslint-disable-next-line`, it names its rules, and it says
+  // why after `--`. One that turns off nothing is an error too.
+  comments.recommended,
+  {
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+    rules: {
+      "@eslint-community/eslint-comments/require-description": "error",
+      "@eslint-community/eslint-comments/no-use": [
+        "error",
+        { allow: ["eslint-disable-next-line"] },
+      ],
+      // Off because it does nothing until it is given rules that no comment may turn off, and there are none.
+      "@eslint-community/eslint-comments/no-restricted-disable": "off",
+      // Off because the plugin says ESLint's own reportUnusedDisableDirectives, on above, replaces it.
+      "@eslint-community/eslint-comments/no-unused-disable": "off",
+    },
+  },
   {
     languageOptions: {
       globals: globals.browser,

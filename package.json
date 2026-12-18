@@ -5,6 +5,7 @@
     "site"
   ],
   "devDependencies": {
+    "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
