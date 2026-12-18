@@ -2,8 +2,11 @@ module github.com/bold-minds/starter
 
 go 1.26.0
 
-// The site is not Go: its node_modules can hold .go files.
-ignore ./site
+// The site and the npm packages are not Go, but a package in node_modules can hold .go files.
+ignore (
+	./node_modules
+	./site
+)
 
 require (
 	github.com/gofiber/fiber/v3 v3.7.0

@@ -1,7 +1,9 @@
 // The lint of the site and of tests/, the tests against the running app, run from the repo's root by `task lint` with
-// --max-warnings 0: ESLint's recommended rules, typescript-eslint's strict type-checked rules, Astro's recommended
-// rules for .astro files and Svelte's for .svelte files, reading the same svelte.config.js as the build. It sits at the
-// root because ESLint lints no file outside its config's folder. Types come from site/tsconfig.json and
+// --max-warnings 0. Every rule is on: ESLint's `all` config for every file, typescript-eslint's `all` for TypeScript,
+// and the `all` configs of eslint-plugin-astro and eslint-plugin-svelte, whose Svelte rules read the same
+// svelte.config.js as the build. A rule is off or narrowed only below, with the reason beside it. Prettier decides how
+// the code is laid out, so a rule about layout that Prettier also decides is off for that reason. The config sits at
+// the root because ESLint lints no file outside its config's folder. Types come from site/tsconfig.json and
 // tests/tsconfig.json.
 import js from "@eslint/js";
 import astro from "eslint-plugin-astro";
@@ -10,6 +12,8 @@ import svelte from "eslint-plugin-svelte";
 import globals from "globals";
 import ts from "typescript-eslint";
 import svelteConfig from "./site/svelte.config.js";
+
+const typescript = ["**/*.ts", "**/*.astro", "**/*.svelte"];
 
 export default defineConfig(
   {
@@ -22,10 +26,12 @@ export default defineConfig(
       "tests/test-results/",
     ],
   },
-  js.configs.recommended,
-  ts.configs.strictTypeChecked,
-  astro.configs.recommended,
-  svelte.configs.recommended,
+  js.configs.all,
+  { files: typescript, extends: [ts.configs.all] },
+  astro.configs.all,
+  svelte.configs.all,
+  // The Svelte plugin's own list of its rules about layout, which Prettier decides.
+  svelte.configs.prettier,
   {
     languageOptions: {
       globals: globals.browser,
@@ -52,12 +58,16 @@ export default defineConfig(
   },
   {
     rules: {
-      "max-depth": ["error", 3],
+      // The same limits as the Go lint, and today's stricter ones for the site: a block nests at most 3 deep, and a
+      // file is at most 250 lines.
+      complexity: ["error", { max: 15 }],
+      "max-depth": ["error", { max: 3 }],
       "max-lines": [
         "error",
         { max: 250, skipBlankLines: true, skipComments: true },
       ],
-      "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "max-lines-per-function": ["error", { max: 50 }],
+      "max-params": ["error", { max: 4 }],
       "no-restricted-syntax": [
         "error",
         {
@@ -70,11 +80,76 @@ export default defineConfig(
             "Export each name where it is defined, not through a barrel.",
         },
       ],
+      // Each variable gets its own declaration, `const a = 1;` then `const b = 2;`: the rule's default joins them
+      // into one, and Prettier then spreads that one over several lines anyway.
+      "one-var": ["error", "never"],
+      // A comment that goes on from the line above may start in lower case.
+      "capitalized-comments": [
+        "error",
+        "always",
+        { ignoreConsecutiveComments: true },
+      ],
+      // Off because it costs more than it gives: it wants keys in alphabetical order where their order means
+      // something, such as a test row's input before what it expects, or `selector` before `message` above.
+      "sort-keys": "off",
+      // Names inside one import's braces stay sorted, as a person reads them, whatever their case. The order of the
+      // import lines is left alone, because this rule orders them by the first name they import rather than by
+      // module, and its fix can't move them.
+      "sort-imports": [
+        "error",
+        { ignoreCase: true, ignoreDeclarationSort: true },
+      ],
+      // Vite reads `/* @vite-ignore */` only inside the import() it is about, so that comment stays inline.
+      "no-inline-comments": ["error", { ignorePattern: "@vite-ignore" }],
     },
   },
   {
-    // Astro files are checked for types by `astro check`; the plain JS config files sit outside tsconfig.json.
-    files: ["**/*.astro", "**/*.js", "**/*.mjs"],
+    files: typescript,
+    rules: {
+      "@typescript-eslint/max-params": ["error", { max: 4 }],
+      // The defaults of typescript-eslint, plus three kinds of name the code doesn't choose: a key that names something
+      // outside the code, such as the environment variable TZ or a snake_case JSON field of the server's API; a key
+      // that needs quotes, such as an HTTP header; and playwright-bdd's step functions, Given, When and Then.
+      "@typescript-eslint/naming-convention": [
+        "error",
+        {
+          selector: "default",
+          format: ["camelCase"],
+          leadingUnderscore: "allow",
+          trailingUnderscore: "allow",
+        },
+        { selector: "import", format: ["camelCase", "PascalCase"] },
+        {
+          selector: "variable",
+          format: ["camelCase", "UPPER_CASE"],
+          leadingUnderscore: "allow",
+          trailingUnderscore: "allow",
+        },
+        { selector: "typeLike", format: ["PascalCase"] },
+        {
+          selector: "objectLiteralProperty",
+          format: ["camelCase", "UPPER_CASE", "snake_case"],
+        },
+        {
+          selector: "objectLiteralProperty",
+          modifiers: ["requiresQuotes"],
+          format: null,
+        },
+        {
+          selector: "variable",
+          filter: { regex: "^(Given|When|Then)$", match: true },
+          format: null,
+        },
+      ],
+      // Off because it costs more than it gives: the types that libraries hand a function, such as Node's
+      // IncomingMessage and the fetch Response in the site's integration test, can't be made readonly.
+      "@typescript-eslint/prefer-readonly-parameter-types": "off",
+    },
+  },
+  {
+    // Astro files are checked for types by `astro check`, which reads them as Astro does; typescript-eslint's rules
+    // that need types can't get them for an .astro file.
+    files: ["**/*.astro"],
     extends: [ts.configs.disableTypeChecked],
   },
   {
