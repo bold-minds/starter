@@ -43,10 +43,10 @@ func begin(t *testing.T, args ...string) *program {
 	t.Cleanup(stop)
 
 	logs, logw := io.Pipe()
-	prog := &program{stop: stop, code: make(chan int, 1), rest: make(chan string, 1), addr: ""}
+	code := make(chan int, 1)
 
 	go func() {
-		prog.code <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), logw)
+		code <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), logw)
 
 		assert.NoError(t, logw.Close())
 	}()
@@ -57,18 +57,19 @@ func begin(t *testing.T, args ...string) *program {
 
 	addr := listening.FindStringSubmatch(line)
 	require.Len(t, addr, 2, "the first log line names no address: %q", line)
-	prog.addr = addr[1]
+
+	rest := make(chan string, 1)
 
 	go func() {
-		rest, failed := io.ReadAll(read)
+		after, failed := io.ReadAll(read)
 		if failed != nil {
-			rest = fmt.Appendf(rest, "reading the logs failed: %v", failed)
+			after = fmt.Appendf(after, "reading the logs failed: %v", failed)
 		}
 
-		prog.rest <- string(rest)
+		rest <- string(after)
 	}()
 
-	return prog
+	return &program{stop: stop, code: code, rest: rest, addr: addr[1]}
 }
 
 // ask sends one request to the program and returns the answer's status and body.

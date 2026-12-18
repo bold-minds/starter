@@ -74,7 +74,7 @@ linters:
       # made to be filled in part: a field left out takes its default. The app's own structs are still checked.
       # A pattern matches the whole name, the import path then the type: net.ListenConfig.
       exclude:
-        - '[a-z0-9/]+\..+' # the standard library, whose import paths have no dot
+        - '[a-z0-9/]+\.[A-Za-z0-9_]+' # the standard library, whose import paths have no dot
         - 'github\.com/gofiber/fiber/v3\..+'
     varnamelen:
       # tt is the name Go's table tests give the row they are running; the tests are written that way.
