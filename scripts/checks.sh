@@ -178,25 +178,39 @@ playwright() {
   if [ "$kind" = behavior ]; then results=RESULTS_CUCUMBER && npx bddgen -c "$PLAYWRIGHT" || return 1; fi
   env "$results=$PWD/$OUT/$kind.json" npx playwright test -c "$PLAYWRIGHT" --project="$kind" "$@"
 }
-# pick <kind>: the place, <file>:<line>, of each test of that kind whose own name is NAME, a line each. It reads
-# Playwright's list of the tests, which needs no programs running; the behavior tests are made from the .feature
-# files first.
+# pick <kind> finds the tests of that kind whose own name is NAME, from Playwright's list of the tests, which needs no
+# programs running. The behavior tests are made from the .feature files first. It writes the place of each test it
+# finds, as <file>:<line>, to $RUN/<kind>.picked, one a line. When the tests can't be listed, because a step has no
+# definition or a file doesn't compile, it writes why to $RUN/<kind>.unlisted instead.
 pick() {
-  "${1}_here" || return 0
-  [ "$1" != behavior ] || npx bddgen -c "$PLAYWRIGHT" >/dev/null 2>&1 || return 0
+  local kind="$1" listed="$RUN/$1-list.json" unlisted="$RUN/$1.unlisted"
+  : >"$RUN/$kind.picked"
+  "${kind}_here" || return 0
+  if [ "$kind" = behavior ] && ! npx bddgen -c "$PLAYWRIGHT" >"$unlisted" 2>&1; then return 1; fi
+  if ! npx playwright test -c "$PLAYWRIGHT" --project="$kind" --list --reporter=json >"$listed" 2>"$unlisted"; then
+    node -e 'for (const e of require(process.argv[1]).errors ?? []) console.log(e.message);' "$listed" >>"$unlisted" 2>&1
+    return 1
+  fi
+  rm -f "$unlisted"
   # shellcheck disable=SC2016 # the ${...} are JavaScript's template strings, not the shell's
-  npx playwright test -c "$PLAYWRIGHT" --project "$1" --list --reporter=json 2>/dev/null | node -e '
-    const report = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  node -e '
+    const report = require(process.argv[1]);
     const places = (suite) => [
-      ...(suite.specs ?? []).filter((s) => s.title === process.argv[1]).map((s) => `${s.file}:${s.line}`),
+      ...(suite.specs ?? []).filter((s) => s.title === process.argv[2]).map((s) => `${s.file}:${s.line}`),
       ...(suite.suites ?? []).flatMap(places),
     ];
     for (const place of (report.suites ?? []).flatMap(places)) console.log(`${report.config.rootDir}/${place}`);
-  ' "$NAME" 2>/dev/null
+  ' "$listed" "$NAME" >"$RUN/$kind.picked"
 }
-# named <kind> <what>: run the tests pick found for NAME, or fail saying there is no <what> of that name.
+# named <kind> <what> runs the tests that pick found for NAME. It fails when the tests couldn't be listed, saying why,
+# and when none has that name, saying there is no <what> of that name.
 named() {
   local kind="$1" what="$2" places
+  if [ -f "$RUN/$kind.unlisted" ]; then
+    echo "the tests in tests/$kind can't be listed, so none can be found by name:"
+    cat "$RUN/$kind.unlisted"
+    return 1
+  fi
   mapfile -t places <"$RUN/$kind.picked"
   [ "${#places[@]}" -gt 0 ] || { echo "no $what in tests/$kind is named \"$NAME\""; return 1; }
   playwright "$kind" "${places[@]}"
@@ -218,7 +232,7 @@ wanted() { if [ -n "$NAME" ]; then [ -s "$RUN/$1.picked" ]; else "${1}_here"; fi
 tests() {
   local s up=1 need=""
   for s in "$@"; do
-    [ -z "$NAME" ] || pick "$s" >"$RUN/$s.picked"
+    [ -z "$NAME" ] || pick "$s"
     ! wanted "$s" || need=1
   done
   if has_compose && [ -n "$need" ]; then
