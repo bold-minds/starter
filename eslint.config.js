@@ -90,8 +90,8 @@ export default defineConfig(
   },
   {
     rules: {
-      // The same limits as the Go lint, and today's stricter ones for the site: a block nests at most 3 deep, and a
-      // file is at most 250 lines.
+      // The same limits as the Go lint, and two stricter ones for the site: a block nests at most 3 deep, and a file
+      // is at most 250 lines.
       complexity: ["error", { max: 15 }],
       "max-depth": ["error", { max: 3 }],
       "max-lines": [
