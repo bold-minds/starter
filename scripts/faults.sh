@@ -24,9 +24,9 @@ copy="$tmp/$(basename "$PWD")-faults" # its Compose project is named after this 
 trap 'rm -rf "$tmp"' EXIT
 failed=0
 
-# put <path>: the copy's file at <path>, written from stdin.
+# put <path> writes what it reads from stdin to the copy's file at <path>.
 put() { mkdir -p "$copy/$(dirname "$1")" && cat >"$copy/$1"; }
-# checks <step>... [--name <name>]: the copy's scripts/checks.sh, its output kept in $tmp/checks.log.
+# checks <step>... [--name <name>] runs the copy's scripts/checks.sh and keeps its output in $tmp/checks.log.
 checks() { (cd "$copy" && scripts/checks.sh "$@") >"$tmp/checks.log" 2>&1; }
 pass() { echo "  ✅ $1"; }
 fail() { echo "  ❌ $1" && sed 's/^/       /' "$tmp/checks.log" && failed=1; }
@@ -37,7 +37,8 @@ git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do [ ! -
   tar --null -T - -cf - | tar -xf - -C "$copy"
 (cd "$copy" && git init -q && task setup) >"$tmp/checks.log" 2>&1 || { fail "task setup in the copy" && exit 1; }
 
-# The scenario and the journey that pass: the server says it is up, and the site shows its first page.
+# plant_tests plants a scenario and a journey that pass: the server says it is up, and the site shows its first page.
+# Given a word the server should say, or a heading the page should show, it plants one that fails instead.
 SCENARIO="The server says it is up"
 JOURNEY="A visitor opens the site while the server is up"
 plant_tests() {
@@ -103,8 +104,9 @@ caught() {
   rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts"
   plant_tests
 }
-# result <file> <name>: the status .checks/<file> gives the test of that name: Cucumber JSON's scenarios, by the
-# status of their steps, or Playwright's JSON report's tests.
+# result <file> <name> prints "passed" or "failed": what .checks/<file> says about the test with that name. In
+# Cucumber JSON a scenario failed when one of its steps did; in Playwright's JSON report each test says whether it
+# passed.
 result() {
   node -e '
     const report = require(process.argv[1]), name = process.argv[2];
