@@ -97,10 +97,14 @@ func TestRun_Succeeds(t *testing.T) {
 		status                   int
 	}{
 		{name: "health says it is up", method: http.MethodGet, path: "/health", status: http.StatusOK, body: "ok"},
-		{name: "a path it doesn't have", method: http.MethodGet, path: "/nothing", status: http.StatusNotFound,
-			body: "Not Found"},
-		{name: "a method a path doesn't take", method: http.MethodPost, path: "/health",
-			status: http.StatusMethodNotAllowed, body: "Method Not Allowed"},
+		{
+			name: "a path it doesn't have", method: http.MethodGet, path: "/nothing", status: http.StatusNotFound,
+			body: "Not Found",
+		},
+		{
+			name: "a method a path doesn't take", method: http.MethodPost, path: "/health",
+			status: http.StatusMethodNotAllowed, body: "Method Not Allowed",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -205,8 +209,17 @@ func takenAddress(t *testing.T) string {
 	return taken.Addr().String()
 }
 
-func TestRun_Fails(t *testing.T) {
-	t.Parallel()
+// failedStart is one way run fails to start: the flags it is given, what its logs say and the code it returns.
+type failedStart struct {
+	name string
+	args []string
+	logs []string
+	code int
+}
+
+// failedStarts are the ways run fails to start, each with the folder, file or taken address it needs.
+func failedStarts(t *testing.T) []failedStart {
+	t.Helper()
 
 	folder := t.TempDir()
 	file := filepath.Join(folder, "a-file")
@@ -215,26 +228,36 @@ func TestRun_Fails(t *testing.T) {
 	readOnly := filepath.Join(folder, "read-only")
 	require.NoError(t, os.Mkdir(readOnly, 0o500))
 
-	tests := []struct {
-		name string
-		args []string
-		logs []string
-		code int
-	}{
-		{name: "a flag it doesn't take", args: []string{"-nope"}, code: 2,
-			logs: []string{"flag provided but not defined: -nope"}},
-		{name: "an address that isn't one", args: []string{"-addr", "nowhere", "-data", folder}, code: 1,
-			logs: []string{`msg="cannot start" error="address: listen tcp: address nowhere: missing port in address"`}},
-		{name: "its address is taken", args: []string{"-addr", takenAddress(t), "-data", folder}, code: 1,
-			logs: []string{`msg="cannot start" error="address: listen tcp `, "address already in use"}},
-		{name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: 1,
-			logs: []string{`msg="cannot start" error="data folder: mkdir `, "not a directory"}},
-		{name: "a data folder it can't write", args: []string{"-addr", "127.0.0.1:0", "-data", readOnly}, code: 1,
+	return []failedStart{
+		{
+			name: "a flag it doesn't take", args: []string{"-nope"}, code: 2,
+			logs: []string{"flag provided but not defined: -nope"},
+		},
+		{
+			name: "an address that isn't one", args: []string{"-addr", "nowhere", "-data", folder}, code: 1,
+			logs: []string{`msg="cannot start" error="address: listen tcp: address nowhere: missing port in address"`},
+		},
+		{
+			name: "its address is taken", args: []string{"-addr", takenAddress(t), "-data", folder}, code: 1,
+			logs: []string{`msg="cannot start" error="address: listen tcp `, "address already in use"},
+		},
+		{
+			name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: 1,
+			logs: []string{`msg="cannot start" error="data folder: mkdir `, "not a directory"},
+		},
+		{
+			name: "a data folder it can't write", args: []string{"-addr", "127.0.0.1:0", "-data", readOnly}, code: 1,
 			logs: []string{
 				`msg="cannot start" error="data folder: open ` + readOnly + "/.writable-", "permission denied",
-			}},
+			},
+		},
 	}
-	for _, tt := range tests {
+}
+
+func TestRun_Fails(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range failedStarts(t) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 

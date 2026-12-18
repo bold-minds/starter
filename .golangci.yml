@@ -90,9 +90,17 @@ issues:
   max-issues-per-linter: 0
   max-same-issues: 0
 
+# `golangci-lint fmt` rewrites the files the way these want them, and `task lint` fails on a file they would change.
 formatters:
   enable:
     - gofmt
+    - gofumpt
     - goimports
+    - golines
+    - swaggo
+  # gci is off because it clashes with goimports, which is on: both sort the imports, into different groups.
+  settings:
+    golines:
+      max-len: 120 # the same as lll
   exclusions:
     generated: lax
