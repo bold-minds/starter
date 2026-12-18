@@ -294,9 +294,11 @@ site_coverage() {
     const low = ["lines", "statements", "functions", "branches"].filter((k) => t[k].pct < min);
     console.log(`site coverage: lines ${t.lines.pct}%, branches ${t.branches.pct}% (needs ${min}% each)`);
     if (!low.length) process.exit(0);
-    console.log(`below ${min}%: ${low.join(", ")}. The files whose lines are below it:`);
-    for (const [file, c] of Object.entries(files).filter(([, c]) => c.lines.pct < min))
-      console.log(`  ${file.replace(process.argv[4], "")} ${c.lines.pct}%`);
+    console.log(`below ${min}%: ${low.join(", ")}. The files below it:`);
+    for (const [file, c] of Object.entries(files)) {
+      const under = low.filter((k) => c[k].pct < min).map((k) => `${k} ${c[k].pct}%`);
+      if (under.length) console.log(`  ${file.replace(process.argv[4], "")}: ${under.join(", ")}`);
+    }
     process.exit(1);
   ' "$PWD/$OUT/site-coverage/coverage-summary.json" "$COVERAGE_MIN" "$RUN/coverage-site" "$PWD/"
 }
