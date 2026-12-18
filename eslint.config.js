@@ -175,9 +175,23 @@ export default defineConfig(
           format: null,
         },
       ],
-      // Off because it costs more than it gives: the types that libraries hand a function, such as Node's
-      // IncomingMessage and the fetch Response in the site's integration test, can't be made readonly.
-      "@typescript-eslint/prefer-readonly-parameter-types": "off",
+      // A parameter whose type is inferred, such as a Playwright fixture's, is left alone, and so are the types that
+      // libraries hand a function and that can't be made readonly: the fetch Response, and Node's IncomingMessage and
+      // ServerResponse.
+      "@typescript-eslint/prefer-readonly-parameter-types": [
+        "error",
+        {
+          ignoreInferredTypes: true,
+          allow: [
+            { from: "lib", name: "Response" },
+            {
+              from: "package",
+              package: "http",
+              name: ["IncomingMessage", "ServerResponse"],
+            },
+          ],
+        },
+      ],
     },
   },
   {

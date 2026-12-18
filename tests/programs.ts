@@ -18,7 +18,7 @@ export { expect } from "@playwright/test";
 // Each service of compose.yaml a test reaches, and the port it listens on in its container.
 const services = { site: 4321, server: 8080 } as const;
 
-const compose = (copy: string, ...args: string[]): string =>
+const compose = (copy: string, ...args: readonly string[]): string =>
   execFileSync("docker", ["compose", "-p", copy, ...args], {
     encoding: "utf8",
     // What it prints shows only in the error, when it fails.
