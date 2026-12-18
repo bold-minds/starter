@@ -68,13 +68,14 @@ func begin(t *testing.T, args ...string) *program {
 	return &program{stop: stop, code: code, rest: rest, addr: addr[1]}
 }
 
-// logLines is where run logs in a test: it hands on each line run writes, since slog writes a line at a time.
+// logLines is the log that run writes to in a test. Each line run logs goes into the channel, where the test reads
+// it. slog writes one whole line each time it calls Write.
 type logLines chan string
 
 // logLinesKept is how many lines run can log before the test reads them.
 const logLinesKept = 64
 
-// Write hands the line on.
+// Write puts the line into the channel for the test to read.
 func (l logLines) Write(line []byte) (int, error) {
 	l <- string(line)
 

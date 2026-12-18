@@ -208,7 +208,13 @@ export default defineConfig(
   {
     // Off in tests because it clashes with how they are written: a test spells out the values it uses and expects,
     // such as port 0 for any free port or the status 404, and a name for each would hide what the test checks.
-    files: ["**/*.test.ts", "tests/**/*.ts"],
+    // Only the test files: tests/programs.ts and tests/playwright.config.ts still follow the rule.
+    files: [
+      "**/*.test.ts",
+      "tests/behavior/steps/**/*.ts",
+      "tests/e2e/**/*.spec.ts",
+      "tests/chaos/**/*.spec.ts",
+    ],
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
   {

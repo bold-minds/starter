@@ -16,7 +16,8 @@
 #   a failing journey                               e2e (what it expected), and e2e.json says it failed
 #   code no test runs, in Go and in the site        coverage (the file with that code)
 # Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault or
-# fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go, Node, Task and Docker with Compose v2.
+# fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go,
+# Node, Task and Docker with Compose v2.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 tmp="$(mktemp -d)"

@@ -9,7 +9,9 @@ name: faults
 "on":
   pull_request:
     paths: &checks
+      - "**/Dockerfile*" # each Dockerfile and the Dockerfile.dockerignore beside it
       - .github/workflows/**
+      - .gitignore
       - .golangci.yml
       - .npmrc
       - Taskfile.yml
