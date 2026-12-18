@@ -29,6 +29,20 @@ export default defineConfig(
   js.configs.all,
   { files: typescript, extends: [ts.configs.all] },
   astro.configs.all,
+  // The accessibility rules for .astro files, from eslint-plugin-jsx-a11y-x: the strict config, and the five rules it
+  // leaves out or off. A .svelte file gets the Svelte compiler's own accessibility warnings, through the rule
+  // svelte/valid-compile.
+  astro.configs["jsx-a11y-strict"],
+  {
+    files: ["**/*.astro"],
+    rules: {
+      "astro/jsx-a11y/anchor-ambiguous-text": "error",
+      "astro/jsx-a11y/control-has-associated-label": "error",
+      "astro/jsx-a11y/lang": "error",
+      "astro/jsx-a11y/no-aria-hidden-on-focusable": "error",
+      "astro/jsx-a11y/prefer-tag-over-role": "error",
+    },
+  },
   svelte.configs.all,
   // The Svelte plugin's own list of its rules about layout, which Prettier decides.
   svelte.configs.prettier,
