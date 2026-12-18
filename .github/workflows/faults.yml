@@ -5,12 +5,13 @@
 # Every action is pinned to a commit.
 name: faults
 
-# The two lists of paths are the same.
+# A push to main checks the same paths as a pull request: the YAML anchor &checks names the list once.
 "on":
   pull_request:
-    paths:
+    paths: &checks
       - .github/workflows/**
       - .golangci.yml
+      - .npmrc
       - Taskfile.yml
       - compose.yaml
       - eslint.config.js
@@ -21,6 +22,7 @@ name: faults
       - scripts/**
       - site/astro.config.mjs
       - site/package.json
+      - site/svelte.config.js
       - site/tsconfig.json
       - site/vitest.config.ts
       - tests/playwright.config.ts
@@ -28,24 +30,7 @@ name: faults
       - tests/tsconfig.json
   push:
     branches: [main]
-    paths:
-      - .github/workflows/**
-      - .golangci.yml
-      - Taskfile.yml
-      - compose.yaml
-      - eslint.config.js
-      - go.mod
-      - go.sum
-      - package-lock.json
-      - package.json
-      - scripts/**
-      - site/astro.config.mjs
-      - site/package.json
-      - site/tsconfig.json
-      - site/vitest.config.ts
-      - tests/playwright.config.ts
-      - tests/programs.ts
-      - tests/tsconfig.json
+    paths: *checks
 
 permissions:
   contents: read
