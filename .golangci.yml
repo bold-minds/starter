@@ -93,13 +93,16 @@ issues:
 # `golangci-lint fmt` rewrites the files the way these want them, and `task lint` fails on a file they would change.
 formatters:
   enable:
+    - gci
     - gofmt
     - gofumpt
     - goimports
     - golines
     - swaggo
-  # gci is off because it clashes with goimports, which is on: both sort the imports, into different groups.
   settings:
+    gci:
+      # The standard library first, then other modules, then the app's own packages, each group apart.
+      sections: [standard, default, localmodule]
     golines:
       max-len: 120 # the same as lll
   exclusions:
