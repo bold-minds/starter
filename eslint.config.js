@@ -99,6 +99,8 @@ export default defineConfig(
         "error",
         { ignoreCase: true, ignoreDeclarationSort: true },
       ],
+      // A step file of the behavior tests calls playwright-bdd's Given, When and Then, which aren't constructors.
+      "new-cap": ["error", { capIsNewExceptions: ["Given", "When", "Then"] }],
       // Vite reads `/* @vite-ignore */` only inside the import() it is about, so that comment stays inline.
       "no-inline-comments": ["error", { ignorePattern: "@vite-ignore" }],
     },

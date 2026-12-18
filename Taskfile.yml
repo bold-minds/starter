@@ -1,5 +1,7 @@
 # `task setup` once, `task run` to start the app, `task validate` before a pull request (CI runs it too).
-# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, chaos, coverage.
+# Each step of validate runs alone: task lint, build, unit, integration, behavior, e2e, chaos, coverage. The test steps
+# also leave their results in .checks/, as JSON files other tools can read (scripts/checks.sh lists them).
+# `task faults` checks that the checks catch what they are for, on a copy of the app with faults planted in it.
 # Override a setting on the command line, for example `task validate COVERAGE_MIN=85`.
 #
 # Go is at the root: its programs are the folders of cmd/, each with its main.go, and their shared code is internal/.
@@ -94,18 +96,26 @@ tasks:
     desc: 'Integration tests, one side as a whole in the test process: go test -race -tags integration, vitest'
     cmds: [scripts/checks.sh integration]
 
+  # `task behavior NAME="<scenario name>"` runs only the scenario of that name, wherever it is, and fails when there is
+  # none; `task e2e NAME=...` and `task chaos NAME=...` do the same for a journey or a chaos test.
   behavior:
-    desc: "Behavior tests: each scenario's Gherkin, run by playwright-bdd against the app under Compose"
-    cmds: [scripts/checks.sh behavior]
+    desc: "Behavior tests: each scenario's Gherkin, run by playwright-bdd against the app under Compose; NAME= runs one"
+    cmds: ['scripts/checks.sh behavior{{if .NAME}} --name {{shellQuote .NAME}}{{end}}']
 
   e2e:
-    desc: 'E2E tests: journeys through the app running under Compose'
-    cmds: [scripts/checks.sh e2e]
+    desc: 'E2E tests: journeys through the app running under Compose; NAME= runs one'
+    cmds: ['scripts/checks.sh e2e{{if .NAME}} --name {{shellQuote .NAME}}{{end}}']
 
   chaos:
-    desc: 'Chaos tests: the app running under Compose with a part of it failing on purpose'
-    cmds: [scripts/checks.sh chaos]
+    desc: 'Chaos tests: the app running under Compose with a part of it failing on purpose; NAME= runs one'
+    cmds: ['scripts/checks.sh chaos{{if .NAME}} --name {{shellQuote .NAME}}{{end}}']
 
   coverage:
     desc: 'Coverage of the unit tests, at or above COVERAGE_MIN'
     cmds: [scripts/checks.sh coverage]
+
+  # Not part of validate: it runs validate's steps over and over, in a copy of the app. CI runs it when the checks
+  # change (.github/workflows/faults.yml).
+  faults:
+    desc: 'Plant one fault of each kind in a copy of the app, and check that the step meant to catch it goes red'
+    cmds: [scripts/faults.sh]

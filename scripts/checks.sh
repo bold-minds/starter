@@ -1,12 +1,24 @@
 #!/usr/bin/env bash
 # The app's checks, the same on a laptop and in CI.
-#   scripts/checks.sh <step>...   run these steps: lint build unit integration behavior e2e chaos coverage
+#   scripts/checks.sh <step>... [--name <name>]
+# runs these steps: lint build unit integration behavior e2e chaos coverage. With --name, the behavior, e2e and chaos
+# steps run only the scenario, journey or chaos test of that name, wherever it is, and fail when none has it.
 # The checks run side by side, and each step is printed whole, in the order asked, once it is done. Side by side: Go's
 # lint, its build, its unit tests (then its coverage) and its integration tests; the site's lint, then its build (both
 # write Astro's .astro/ folder, so one after the other), then its integration tests (they serve what the build made),
 # and its unit tests (then its coverage); the lint of tests/; and the app, built and started in Docker Compose for
 # tests/: its behavior, e2e and chaos tests, one kind after the other, each spreading its tests over up to COPIES
 # copies of the app, one test per copy at a time (scripts/programs.sh says what a copy is).
+# Each test step also leaves its results in .checks/ (gitignored), as files for other tools to read rather than the
+# printed text. A step first deletes the files it writes, so a file there is always from the latest run of its step:
+#   unit-go.json, integration-go.json      `go test -json`: one JSON object a line, for each test's start, output, end
+#   unit-site.json, integration-site.json  Vitest's JSON report
+#   behavior.json                          Cucumber JSON: each scenario's name, and each step's result
+#   e2e.json, chaos.json                   Playwright's JSON report
+#   coverage.json                          {"go": 91.2, "site": 88.0}: the percent of Go's statements and of the
+#                                          site's lines the unit tests run; null for a side the app doesn't have.
+#                                          There is no file when a side's coverage couldn't be measured.
+# The rest of .checks/ is the coverage step's working files.
 # Settings come from the environment; the Taskfile passes its vars (`task validate COVERAGE_MIN=85`): COVERAGE_MIN,
 # TEST_TIMEOUT, COVERAGE_EXCLUDE (Go paths left out of coverage: wiring) and COPIES.
 # A step checks Go when go.mod is at the root, the site when a folder holds astro.config.mjs and package.json, and
@@ -26,7 +38,7 @@ go_dirs() { local d; for d in "$@"; do [ ! -d "$d" ] || echo "./$d/..."; done; }
 mapfile -t GO_CODE < <(go_dirs cmd internal) # the program's packages: linted, built, tested, covered
 STEPS="lint build unit integration behavior e2e chaos coverage"
 PLAYWRIGHT="tests/playwright.config.ts" # the tests against the running app, run from the root
-OUT=.checks # this run's coverage files; gitignored
+OUT=.checks # this run's results; gitignored
 RUN="$(mktemp -d)" # while the checks run: each part's output (<part>.log) and its tally (<part>.tally)
 unit_ran="" site_built="" start="$(date +%s)"
 
@@ -89,12 +101,32 @@ build_site() {
   else skip site "$NO_SITE"; fi
 }
 
+# go_json <results> <go test's arguments>...: `go test -json` into the file <results>, then printed as `go test`
+# prints it, from the output each JSON object holds.
+go_json() {
+  local results="$1" rc=0
+  shift
+  go test -json "$@" >"$results" || rc=$?
+  node -e '
+    const lines = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n");
+    for (const line of lines.filter((l) => l.startsWith("{"))) process.stdout.write(JSON.parse(line).Output ?? "");
+  ' "$results"
+  return "$rc"
+}
+# vitest <project> <results> <vitest's arguments>...: one of the site's Vitest projects, printed as usual and its JSON
+# report written to the file <results>.
+vitest() {
+  local project="$1" results="$2"
+  shift 2
+  site npx vitest run --project "$project" --reporter=default --reporter=json --outputFile.json="$PWD/$results" "$@"
+}
+
 go_unit() {
-  mkdir -p "$OUT" && go test -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
+  go_json "$OUT/unit-go.json" -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
     -coverprofile="$OUT/go.out" "${GO_CODE[@]}"
 }
 site_unit() {
-  rm -rf "$OUT/site-coverage" && site npx vitest run --project unit --coverage --coverage.reporter=json-summary \
+  rm -rf "$OUT/site-coverage" && vitest unit "$OUT/unit-site.json" --coverage --coverage.reporter=json-summary \
     --coverage.reporter=text --coverage.reportsDirectory="$PWD/$OUT/site-coverage"
 }
 site_unit_tests() { has_site && [ -n "$(find "$SITE/src" -name '*.test.ts' 2>/dev/null | head -1)" ]; }
@@ -105,14 +137,18 @@ unit_site() { unit_ran=1; if site_unit_tests; then check "site: unit tests (vite
 # files starting `//go:build integration`, beside the program they start (cmd/<program>/). The site's are
 # <site>/integration/*.test.ts, Vitest's `integration` project, run on what `astro build` made: after the build step
 # in the same job, or after a build of their own when the step runs alone.
-go_integration() { tagged integration | xargs -r go test -race -count=1 -timeout "$TEST_TIMEOUT" -tags integration; }
+go_integration() {
+  local packages
+  mapfile -t packages < <(tagged integration)
+  go_json "$OUT/integration-go.json" -race -count=1 -timeout "$TEST_TIMEOUT" -tags integration "${packages[@]}"
+}
 integration_go() {
   if has_go && [ -n "$(tagged integration)" ]; then check "go: integration tests (race)" go_integration
   else skip go "$(if has_go; then echo "no Go test file starts with //go:build integration"; else echo "$NO_GO"; fi)"; fi
 }
 site_integration() {
   [ -n "$site_built" ] || site npx astro build >/dev/null 2>&1 || { echo "the site doesn't build: run task build"; return 1; }
-  site npx vitest run --project integration
+  vitest integration "$OUT/integration-site.json"
 }
 integration_site() {
   if has_site && has_files "$SITE/integration/*.test.ts"; then check "site: integration tests (vitest)" site_integration
@@ -123,7 +159,8 @@ integration_site() {
 # compose.yaml (built from their Dockerfiles, waited on until healthy) and taken down after. Each test takes a copy and
 # restarts it on empty data (see scripts/programs.sh); no test starts a program. Each kind is a Playwright project of
 # tests/playwright.config.ts: behavior, tests/behavior/*.feature (playwright-bdd); e2e, tests/e2e/*.spec.ts; chaos,
-# tests/chaos/*.spec.ts.
+# tests/chaos/*.spec.ts. playwright.config.ts writes the results to the files that RESULTS_CUCUMBER and RESULTS_JSON
+# name.
 has_compose() { [ -f compose.yaml ]; }
 programs_up() { touch "$RUN/programs.up" && scripts/programs.sh --up; }
 programs_down() { [ ! -e "$RUN/programs.up" ] || scripts/programs.sh --down; rm -f "$RUN/programs.up"; }
@@ -132,46 +169,81 @@ trap 'programs_down; rm -rf "$RUN"' EXIT
 behavior_here() { has_tests && has_files "tests/behavior/*.feature"; }
 e2e_here() { has_tests && has_files "tests/e2e/*.spec.ts"; }
 chaos_here() { has_tests && has_files "tests/chaos/*.spec.ts"; }
-step_behavior() {
-  if behavior_here; then
-    check "tests: behavior (playwright-bdd)" sh -c \
-      "npx bddgen -c $PLAYWRIGHT && npx playwright test -c $PLAYWRIGHT --project behavior"
-  else skip "tests: behavior" "no tests/behavior/*.feature"; fi
+# playwright <kind> [<file>:<line>...]: the tests of one kind, or only those at the places given, with their results
+# in .checks/<kind>.json: Cucumber JSON for the behavior tests, Playwright's JSON for the others. The behavior tests
+# are made from the .feature files first.
+playwright() {
+  local kind="$1" results=RESULTS_JSON
+  shift
+  if [ "$kind" = behavior ]; then results=RESULTS_CUCUMBER && npx bddgen -c "$PLAYWRIGHT" || return 1; fi
+  env "$results=$PWD/$OUT/$kind.json" npx playwright test -c "$PLAYWRIGHT" --project="$kind" "$@"
 }
-step_e2e() {
-  if e2e_here; then check "tests: e2e (playwright)" npx playwright test -c "$PLAYWRIGHT" --project e2e
-  else skip "tests: e2e" "no tests/e2e/*.spec.ts"; fi
+# pick <kind>: the place, <file>:<line>, of each test of that kind whose own name is NAME, a line each. It reads
+# Playwright's list of the tests, which needs no programs running; the behavior tests are made from the .feature
+# files first.
+pick() {
+  "${1}_here" || return 0
+  [ "$1" != behavior ] || npx bddgen -c "$PLAYWRIGHT" >/dev/null 2>&1 || return 0
+  # shellcheck disable=SC2016 # the ${...} are JavaScript's template strings, not the shell's
+  npx playwright test -c "$PLAYWRIGHT" --project "$1" --list --reporter=json 2>/dev/null | node -e '
+    const report = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const places = (suite) => [
+      ...(suite.specs ?? []).filter((s) => s.title === process.argv[1]).map((s) => `${s.file}:${s.line}`),
+      ...(suite.suites ?? []).flatMap(places),
+    ];
+    for (const place of (report.suites ?? []).flatMap(places)) console.log(`${report.config.rootDir}/${place}`);
+  ' "$NAME" 2>/dev/null
 }
-step_chaos() {
-  if chaos_here; then check "tests: chaos (playwright)" npx playwright test -c "$PLAYWRIGHT" --project chaos
-  else skip "tests: chaos" "no tests/chaos/*.spec.ts"; fi
+# named <kind> <what>: run the tests pick found for NAME, or fail saying there is no <what> of that name.
+named() {
+  local kind="$1" what="$2" places
+  mapfile -t places <"$RUN/$kind.picked"
+  [ "${#places[@]}" -gt 0 ] || { echo "no $what in tests/$kind is named \"$NAME\""; return 1; }
+  playwright "$kind" "${places[@]}"
 }
+# tests_step <kind> <label> <what>: a behavior, e2e or chaos step: every test of the kind, or with NAME the named one.
+tests_step() {
+  local kind="$1" label="$2" what="$3"
+  if [ -n "$NAME" ]; then check "$label: the $what \"$NAME\"" named "$kind" "$what"
+  elif "${kind}_here"; then check "$label" playwright "$kind"
+  else skip "$label" "no tests/$kind/$(if [ "$kind" = behavior ]; then echo '*.feature'; else echo '*.spec.ts'; fi)"; fi
+}
+step_behavior() { tests_step behavior "tests: behavior (playwright-bdd)" scenario; }
+step_e2e() { tests_step e2e "tests: e2e (playwright)" journey; }
+step_chaos() { tests_step chaos "tests: chaos (playwright)" "chaos test"; }
+# wanted <kind>: the step has tests to run on the app's copies: with NAME, one of that name, else any.
+wanted() { if [ -n "$NAME" ]; then [ -s "$RUN/$1.picked" ]; else "${1}_here"; fi; }
 # tests <step>...: the behavior, e2e and chaos steps asked, one after the other, on the app's copies, which come up
 # first when a step has tests to run on them and go down after.
 tests() {
   local s up=1 need=""
-  for s in "$@"; do ! "${s}_here" || need=1; done
+  for s in "$@"; do
+    [ -z "$NAME" ] || pick "$s" >"$RUN/$s.picked"
+    ! wanted "$s" || need=1
+  done
   if has_compose && [ -n "$need" ]; then
     part=programs step="$1"
     check "compose: programs up" programs_up >"$RUN/programs.log" 2>&1 || up=""
   fi
   for s in "$@"; do
     part="$s" step="$s"
-    if [ -n "$up" ] || ! "${s}_here"; then "step_$s"; else skip tests "the programs did not come up"; fi >"$RUN/$s.log" 2>&1
+    if [ -n "$up" ] || ! wanted "$s"; then "step_$s"; else skip tests "the programs did not come up"; fi >"$RUN/$s.log" 2>&1
   done
   programs_down
 }
 
-# Coverage counts the unit tests; run alone, it runs them first.
+# Coverage counts the unit tests; run alone, it runs them first. Each side leaves its percent, or null when it has
+# nothing to measure, in $RUN/coverage-<side>, for coverage.json.
 coverage_go() {
-  if has_go; then check "go: coverage ≥ ${COVERAGE_MIN}%" go_coverage; else skip go "$NO_GO"; fi
+  if has_go; then check "go: coverage ≥ ${COVERAGE_MIN}%" go_coverage; else echo null >"$RUN/coverage-go" && skip go "$NO_GO"; fi
 }
 go_coverage() {
   [ -n "$unit_ran" ] || go_unit >/dev/null 2>&1 || { echo "the unit tests fail: run task unit"; return 1; }
   local counted="$OUT/go-cover.counted" total
   grep -vE "$COVERAGE_EXCLUDE" "$OUT/go.out" >"$counted"
-  [ "$(wc -l <"$counted")" -gt 1 ] || { note "no Go statements to count"; return 0; }
+  [ "$(wc -l <"$counted")" -gt 1 ] || { echo null >"$RUN/coverage-go" && note "no Go statements to count"; return 0; }
   total="$(go tool cover -func="$counted" | awk '/^total:/ { sub("%", "", $3); print $3 }')"
+  echo "$total" >"$RUN/coverage-go"
   note "Go coverage ${total}% (needs ${COVERAGE_MIN}%)"
   awk -v t="$total" -v m="$COVERAGE_MIN" 'BEGIN { exit !(t >= m) }' && return 0
   echo "Go coverage ${total}% is below ${COVERAGE_MIN}%. The least-covered functions:"
@@ -179,17 +251,34 @@ go_coverage() {
   return 1
 }
 coverage_site() {
-  if site_unit_tests; then check "site: coverage ≥ ${COVERAGE_MIN}%" site_coverage; else skip site "$(site_lacks "no *.test.ts in $SITE/src")"; fi
+  if site_unit_tests; then check "site: coverage ≥ ${COVERAGE_MIN}%" site_coverage
+  else echo null >"$RUN/coverage-site" && skip site "$(site_lacks "no *.test.ts in $SITE/src")"; fi
 }
 site_coverage() {
   [ -n "$unit_ran" ] || site_unit >/dev/null 2>&1 || { echo "the unit tests fail: run task unit"; return 1; }
   # shellcheck disable=SC2016 # the ${...} are JavaScript's template strings, not the shell's
   node -e '
     const t = require(process.argv[1]).total, min = Number(process.argv[2]);
+    require("node:fs").writeFileSync(process.argv[3], `${t.lines.pct}\n`);
     const low = ["lines", "statements", "functions", "branches"].filter((k) => t[k].pct < min);
     console.log(`site coverage: lines ${t.lines.pct}%, branches ${t.branches.pct}% (needs ${min}% each)`);
     if (low.length) { console.log(`below ${min}%: ${low.join(", ")}`); process.exit(1); }
-  ' "$PWD/$OUT/site-coverage/coverage-summary.json" "$COVERAGE_MIN"
+  ' "$PWD/$OUT/site-coverage/coverage-summary.json" "$COVERAGE_MIN" "$RUN/coverage-site"
+}
+# coverage_json: .checks/coverage.json from both sides' percents, once both are known.
+coverage_json() {
+  [ -f "$RUN/coverage-go" ] && [ -f "$RUN/coverage-site" ] || return 0
+  printf '{"go": %s, "site": %s}\n' "$(cat "$RUN/coverage-go")" "$(cat "$RUN/coverage-site")" >"$OUT/coverage.json"
+}
+
+# results <step>: the files in .checks/ the step writes, deleted before it runs. The coverage step runs the unit tests
+# when it runs alone, and the unit step makes what coverage.json is measured from, so each deletes the other's too.
+results() {
+  case "$1" in
+    unit | coverage) echo unit-go.json unit-site.json go.out go-cover.counted site-coverage coverage.json ;;
+    integration) echo integration-go.json integration-site.json ;;
+    behavior | e2e | chaos) echo "$1.json" ;;
+  esac
 }
 
 # A step's parts, in the order printed: what each job runs and logs.
@@ -210,10 +299,24 @@ job() {
   for p in $todo; do printf -v "pid_$p" %s "$!"; done
 }
 
-[ "$#" -gt 0 ] || { echo "usage: scripts/checks.sh <step>... (steps: $STEPS)"; exit 2; }
+usage="usage: scripts/checks.sh <step>... [--name <name>] (steps: $STEPS)"
+NAME="" asked_steps=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --name) [ "$#" -ge 2 ] && [ -n "$2" ] || { echo "--name needs a name. $usage"; exit 2; }; NAME="$2" && shift 2 ;;
+    *) asked_steps+=("$1") && shift ;;
+  esac
+done
+set -- "${asked_steps[@]}"
+[ "$#" -gt 0 ] || { echo "$usage"; exit 2; }
 for step in "$@"; do case " $STEPS " in *" $step "*) ;; *) echo "unknown step: $step (steps: $STEPS)"; exit 2 ;; esac; done
+for step in "$@"; do
+  case "$step" in behavior | e2e | chaos) ;; *) [ -z "$NAME" ] || { echo "--name is for behavior, e2e and chaos, not $step"; exit 2; } ;; esac
+done
 ASKED="$*"
-echo "🚀 Checks: $* | coverage min ${COVERAGE_MIN}% | up to ${COPIES} copies of the programs"
+mkdir -p "$OUT"
+for step in "$@"; do for file in $(results "$step"); do rm -rf "${OUT:?}/$file"; done; done
+echo "🚀 Checks: $*${NAME:+ named \"$NAME\"} | coverage min ${COVERAGE_MIN}% | up to ${COPIES} copies of the programs"
 job lint_go lint_docs
 job build_go
 job unit_go coverage_go
@@ -237,6 +340,7 @@ for step in "$@"; do
     [ ! -f "$RUN/$part.log" ] || { cat "$RUN/$part.log" && rm "$RUN/$part.log"; } # each part printed once
   done
 done
+! asked coverage || coverage_json
 tally() { cat "$RUN"/*.tally 2>/dev/null | grep -c "^$1"; }
 passed="$(tally pass)" failed="$(tally fail)" skipped="$(tally skip)"
 secs=$(($(date +%s) - start))

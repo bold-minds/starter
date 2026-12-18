@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# Checks that the checks catch what they are for, by planting faults in a copy of the app (`task faults`). It isn't
+# part of `task validate`, because it runs validate's steps several times over; CI runs it as a job of its own when
+# the checks change (.github/workflows/faults.yml).
+#
+# It copies the app as it stands, the files git tracks and new ones it doesn't ignore, to a temporary folder and runs
+# `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
+# of `task validate` is green, that each step left its result files in .checks/, and that `task behavior NAME=...`
+# runs a scenario by its name and fails for a name no scenario has. Then it plants one fault at a time, runs the one
+# step that should catch it, and checks that the step fails at the right check:
+#   a lint error in Go, in the site                 lint: golangci-lint, eslint
+#   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc
+#   a failing unit test in Go, in the site          unit
+#   a failing behavior scenario                     behavior, and behavior.json says that scenario failed
+#   a failing journey                               e2e, and e2e.json says that journey failed
+#   code no test runs, in Go and in the site        coverage
+# Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault, or the
+# copy isn't green to begin with. It needs what `task validate` needs: Go, Node, Task and Docker with Compose v2.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+tmp="$(mktemp -d)"
+copy="$tmp/$(basename "$PWD")-faults" # its Compose project is named after this folder, apart from the app's own
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+# put <path>: the copy's file at <path>, written from stdin.
+put() { mkdir -p "$copy/$(dirname "$1")" && cat >"$copy/$1"; }
+# checks <step>... [--name <name>]: the copy's scripts/checks.sh, its output kept in $tmp/checks.log.
+checks() { (cd "$copy" && scripts/checks.sh "$@") >"$tmp/checks.log" 2>&1; }
+pass() { echo "  ✅ $1"; }
+fail() { echo "  ❌ $1" && sed 's/^/       /' "$tmp/checks.log" && failed=1; }
+
+echo "🧪 Faults, in a copy of the app at $copy"
+mkdir -p "$copy"
+git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do [ ! -e "$file" ] || printf '%s\0' "$file"; done |
+  tar --null -T - -cf - | tar -xf - -C "$copy"
+(cd "$copy" && git init -q && task setup) >"$tmp/checks.log" 2>&1 || { fail "task setup in the copy" && exit 1; }
+
+# The scenario and the journey that pass: the server says it is up, and the site shows its first page.
+SCENARIO="The server says it is up"
+JOURNEY="A visitor opens the site while the server is up"
+plant_tests() {
+  put tests/behavior/planted.feature <<EOF
+Feature: Planted
+
+  Scenario: $SCENARIO
+    Then the server says "${1:-ok}"
+EOF
+  put tests/behavior/steps/planted.ts <<'EOF'
+import { expect, Then } from "../../programs.ts";
+
+Then("the server says {string}", async ({ api }, want: string) => {
+  const res = await api.get("/health");
+  expect(await res.text()).toBe(want);
+});
+EOF
+  put tests/e2e/planted.spec.ts <<EOF
+import { expect, test } from "../programs.ts";
+
+test("$JOURNEY", async ({ page, api }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("${2:-site}");
+  expect(await (await api.get("/health")).text()).toBe("ok");
+});
+EOF
+  (cd "$copy" && npx prettier --write tests >/dev/null)
+}
+plant_tests
+
+if checks lint build unit integration behavior e2e chaos coverage; then
+  pass "the copy, with a scenario and a journey planted, passes every step of task validate"
+else fail "the copy, with a scenario and a journey planted, fails task validate"; fi
+missing=""
+for file in unit-go.json unit-site.json integration-go.json integration-site.json behavior.json e2e.json coverage.json; do
+  [ -s "$copy/.checks/$file" ] || missing="$missing $file"
+done
+if [ -z "$missing" ] && grep -qE '^\{"go": [0-9.]+, "site": [0-9.]+\}$' "$copy/.checks/coverage.json"; then
+  pass "each step left its results in .checks/"
+else
+  echo "missing or empty:${missing:- none}; coverage.json: $(cat "$copy/.checks/coverage.json" 2>/dev/null)" >"$tmp/checks.log"
+  fail "each step left its results in .checks/"
+fi
+if checks behavior --name "$SCENARIO"; then pass "task behavior NAME=\"$SCENARIO\" passes"
+else fail "task behavior NAME=\"$SCENARIO\" fails"; fi
+if checks behavior --name "No scenario has this name"; then fail "task behavior NAME=<a name no scenario has> passes"
+elif grep -q 'no scenario in tests/behavior is named "No scenario has this name"' "$tmp/checks.log"; then
+  pass "task behavior NAME=<a name no scenario has> fails, saying so"
+else fail "task behavior NAME=<a name no scenario has> fails, but not for that"; fi
+
+# caught <fault> <step> <check>: run the step on the copy with the fault planted, and check that it fails at <check>.
+# Then the fault comes out: the copy is as it was, with only the passing scenario and journey planted.
+caught() {
+  if checks "$2"; then fail "$1: task $2 passes"
+  elif grep -qF "❌ $3" "$tmp/checks.log"; then pass "$1: task $2 fails at \"$3\""
+  else fail "$1: task $2 fails, but not at \"$3\""; fi
+  rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts"
+  plant_tests
+}
+# result <file> <name>: the status .checks/<file> gives the test of that name: Cucumber JSON's scenarios, by the
+# status of their steps, or Playwright's JSON report's tests.
+result() {
+  node -e '
+    const report = require(process.argv[1]), name = process.argv[2];
+    if (Array.isArray(report)) {
+      const steps = report.flatMap((f) => f.elements).filter((s) => s.name === name).flatMap((s) => s.steps);
+      console.log(steps.some((s) => s.result.status === "failed") ? "failed" : "passed");
+    } else {
+      const specs = (s) => [...(s.specs ?? []), ...(s.suites ?? []).flatMap(specs)];
+      console.log(report.suites.flatMap(specs).filter((s) => s.title === name).every((s) => s.ok) ? "passed" : "failed");
+    }
+  ' "$copy/.checks/$1" "$2" 2>/dev/null
+}
+
+put internal/planted/planted.go <<'EOF'
+// Package planted holds a fault planted by scripts/faults.sh: a function nothing calls.
+package planted
+
+func unused() {}
+EOF
+caught "a lint error in Go" lint "go: golangci-lint"
+
+put site/src/planted.ts <<'EOF'
+// A fault planted by scripts/faults.sh: `var` where the lint wants `const`.
+export var planted = 1;
+EOF
+caught "a lint error in the site" lint "site: eslint"
+
+put internal/planted/planted.go <<'EOF'
+// Package planted holds a fault planted by scripts/faults.sh: a string where an int goes.
+package planted
+
+// Planted is the fault.
+var Planted int = "a string"
+EOF
+caught "a type error in Go" build "go: build"
+
+put site/src/planted.ts <<'EOF'
+// A fault planted by scripts/faults.sh: a string where a number goes.
+export const planted: number = "a string";
+EOF
+caught "a type error in the site" build "site: astro check"
+
+put tests/planted.ts <<'EOF'
+// A fault planted by scripts/faults.sh: a string where a number goes.
+export const planted: number = "a string";
+EOF
+caught "a type error in tests/" lint "tests: tsc"
+
+put internal/planted/planted.go <<'EOF'
+// Package planted holds a fault planted by scripts/faults.sh.
+package planted
+EOF
+put internal/planted/planted_test.go <<'EOF'
+package planted_test
+
+import "testing"
+
+func TestPlanted(t *testing.T) {
+	t.Parallel()
+	t.Fatal("a failure planted by scripts/faults.sh")
+}
+EOF
+caught "a failing unit test in Go" unit "go: unit tests (race)"
+
+put site/src/planted.test.ts <<'EOF'
+import { expect, test } from "vitest";
+
+test("a failure planted by scripts/faults.sh", () => {
+  expect(1).toBe(2);
+});
+EOF
+caught "a failing unit test in the site" unit "site: unit tests (vitest)"
+
+plant_tests "a planted fault"
+caught "a failing behavior scenario" behavior "tests: behavior (playwright-bdd)"
+if [ "$(result behavior.json "$SCENARIO")" = failed ]; then pass "behavior.json says \"$SCENARIO\" failed"
+else echo "it says: $(result behavior.json "$SCENARIO")" >"$tmp/checks.log" && fail "behavior.json says \"$SCENARIO\" failed"; fi
+
+plant_tests ok "a planted fault"
+caught "a failing journey" e2e "tests: e2e (playwright)"
+if [ "$(result e2e.json "$JOURNEY")" = failed ]; then pass "e2e.json says \"$JOURNEY\" failed"
+else echo "it says: $(result e2e.json "$JOURNEY")" >"$tmp/checks.log" && fail "e2e.json says \"$JOURNEY\" failed"; fi
+
+put internal/planted/planted.go <<'EOF'
+// Package planted holds a fault planted by scripts/faults.sh: code no test runs.
+package planted
+
+// Sum adds the numbers from 1 to n, the long way.
+func Sum(n int) int {
+	total := 0
+	for i := 1; i <= n; i++ {
+		switch {
+		case i%15 == 0:
+			total += i
+		case i%5 == 0:
+			total += i
+		case i%3 == 0:
+			total += i
+		default:
+			total += i
+		}
+	}
+	return total
+}
+EOF
+caught "code no test runs, in Go" coverage "go: coverage"
+
+put site/src/planted.ts <<'EOF'
+// A fault planted by scripts/faults.sh: code no test runs.
+export const sum = (n: number): number => {
+  let total = 0;
+  for (let i = 1; i <= n; i += 1) {
+    if (i % 15 === 0) {
+      total += i;
+    } else if (i % 5 === 0) {
+      total += i;
+    } else if (i % 3 === 0) {
+      total += i;
+    } else {
+      total += i;
+    }
+  }
+  return total;
+};
+
+export const product = (n: number): number => {
+  let total = 1;
+  for (let i = 1; i <= n; i += 1) {
+    if (i % 2 === 0) {
+      total *= i;
+    } else {
+      total *= i;
+    }
+  }
+  return total;
+};
+EOF
+caught "code no test runs, in the site" coverage "site: coverage"
+
+echo
+if [ "$failed" -eq 0 ]; then echo "🎉 Every fault turned its step red."; else echo "💥 A check missed its fault (above)."; exit 1; fi
