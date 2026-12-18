@@ -10,16 +10,12 @@ import { cucumberReporter, defineBddConfig } from "playwright-bdd";
 // bring them up and down): the config starts nothing. Every test runs side by side with the others, one worker per
 // copy (COPIES), and starts from its worker's copy restarted on empty data: programs.ts does both.
 
-// Results go to a file as well as the screen when scripts/checks.sh names one: RESULTS_CUCUMBER for Cucumber JSON,
-// which the behavior tests write, and RESULTS_JSON for Playwright's JSON report, which the others write.
+// The behavior tests also write Cucumber JSON, to the file RESULTS_CUCUMBER names, when scripts/checks.sh names one.
+// The other tests get Playwright's own JSON report from the command line instead (--reporter=list,json).
 const cucumber = process.env.RESULTS_CUCUMBER ?? "";
-const json = process.env.RESULTS_JSON ?? "";
 const reporter: ReporterDescription[] = [["list"]];
 if (cucumber !== "") {
   reporter.push(cucumberReporter("json", { outputFile: cucumber }));
-}
-if (json !== "") {
-  reporter.push(["json", { outputFile: json }]);
 }
 
 export default defineConfig({

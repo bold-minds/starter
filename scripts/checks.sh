@@ -101,17 +101,12 @@ build_site() {
   else skip site "$NO_SITE"; fi
 }
 
-# go_json <results> <go test's arguments>...: `go test -json` into the file <results>, then printed as `go test`
-# prints it, from the output each JSON object holds.
-go_json() {
-  local results="$1" rc=0
+# gotest <results> <go test's arguments>... runs `go test` through gotestsum, a Go tool that go.mod pins. It prints
+# what `go test` prints, and writes `go test -json` to the file <results>.
+gotest() {
+  local results="$1"
   shift
-  go test -json "$@" >"$results" || rc=$?
-  node -e '
-    const lines = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n");
-    for (const line of lines.filter((l) => l.startsWith("{"))) process.stdout.write(JSON.parse(line).Output ?? "");
-  ' "$results"
-  return "$rc"
+  go tool gotestsum --format standard-quiet --jsonfile "$results" -- "$@"
 }
 # vitest <project> <results> <vitest's arguments>...: one of the site's Vitest projects, printed as usual and its JSON
 # report written to the file <results>.
@@ -122,7 +117,7 @@ vitest() {
 }
 
 go_unit() {
-  go_json "$OUT/unit-go.json" -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
+  gotest "$OUT/unit-go.json" -race -shuffle=on -timeout "$TEST_TIMEOUT" -covermode=atomic \
     -coverprofile="$OUT/go.out" "${GO_CODE[@]}"
 }
 site_unit() {
@@ -140,7 +135,7 @@ unit_site() { unit_ran=1; if site_unit_tests; then check "site: unit tests (vite
 go_integration() {
   local packages
   mapfile -t packages < <(tagged integration)
-  go_json "$OUT/integration-go.json" -race -count=1 -timeout "$TEST_TIMEOUT" -tags integration "${packages[@]}"
+  gotest "$OUT/integration-go.json" -race -count=1 -timeout "$TEST_TIMEOUT" -tags integration "${packages[@]}"
 }
 integration_go() {
   if has_go && [ -n "$(tagged integration)" ]; then check "go: integration tests (race)" go_integration
@@ -159,8 +154,7 @@ integration_site() {
 # compose.yaml (built from their Dockerfiles, waited on until healthy) and taken down after. Each test takes a copy and
 # restarts it on empty data (see scripts/programs.sh); no test starts a program. Each kind is a Playwright project of
 # tests/playwright.config.ts: behavior, tests/behavior/*.feature (playwright-bdd); e2e, tests/e2e/*.spec.ts; chaos,
-# tests/chaos/*.spec.ts. playwright.config.ts writes the results to the files that RESULTS_CUCUMBER and RESULTS_JSON
-# name.
+# tests/chaos/*.spec.ts.
 has_compose() { [ -f compose.yaml ]; }
 programs_up() { touch "$RUN/programs.up" && scripts/programs.sh --up; }
 programs_down() { [ ! -e "$RUN/programs.up" ] || scripts/programs.sh --down; rm -f "$RUN/programs.up"; }
@@ -169,14 +163,19 @@ trap 'programs_down; rm -rf "$RUN"' EXIT
 behavior_here() { has_tests && has_files "tests/behavior/*.feature"; }
 e2e_here() { has_tests && has_files "tests/e2e/*.spec.ts"; }
 chaos_here() { has_tests && has_files "tests/chaos/*.spec.ts"; }
-# playwright <kind> [<file>:<line>...]: the tests of one kind, or only those at the places given, with their results
-# in .checks/<kind>.json: Cucumber JSON for the behavior tests, Playwright's JSON for the others. The behavior tests
-# are made from the .feature files first.
+# playwright <kind> [<file>:<line>...] runs the tests of one kind, or only those at the places given, and writes their
+# results to .checks/<kind>.json. The behavior tests are made from the .feature files first, and write Cucumber JSON,
+# because playwright.config.ts adds that reporter when RESULTS_CUCUMBER names a file. The others write Playwright's
+# own JSON report, to the file that PLAYWRIGHT_JSON_OUTPUT_FILE names.
 playwright() {
-  local kind="$1" results=RESULTS_JSON
+  local kind="$1" results="$PWD/$OUT/$1.json"
   shift
-  if [ "$kind" = behavior ]; then results=RESULTS_CUCUMBER && npx bddgen -c "$PLAYWRIGHT" || return 1; fi
-  env "$results=$PWD/$OUT/$kind.json" npx playwright test -c "$PLAYWRIGHT" --project="$kind" "$@"
+  if [ "$kind" = behavior ]; then
+    npx bddgen -c "$PLAYWRIGHT" &&
+      RESULTS_CUCUMBER="$results" npx playwright test -c "$PLAYWRIGHT" --project=behavior "$@"
+  else
+    PLAYWRIGHT_JSON_OUTPUT_FILE="$results" npx playwright test -c "$PLAYWRIGHT" --project="$kind" --reporter=list,json "$@"
+  fi
 }
 # pick <kind> finds the tests of that kind whose own name is NAME, from Playwright's list of the tests, which needs no
 # programs running. The behavior tests are made from the .feature files first. It writes the place of each test it
