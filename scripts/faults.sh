@@ -7,15 +7,16 @@
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
 # of `task validate` is green, that each step left its result files in .checks/, and that `task behavior NAME=...`
 # runs a scenario by its name and fails for a name no scenario has. Then it plants one fault at a time, runs the one
-# step that should catch it, and checks that the step fails at the right check:
-#   a lint error in Go, in the site                 lint: golangci-lint, eslint
-#   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc
-#   a failing unit test in Go, in the site          unit
-#   a failing behavior scenario                     behavior, and behavior.json says that scenario failed
-#   a failing journey                               e2e, and e2e.json says that journey failed
-#   code no test runs, in Go and in the site        coverage
-# Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault, or the
-# copy isn't green to begin with. It needs what `task validate` needs: Go, Node, Task and Docker with Compose v2.
+# step that should catch it, and checks that the step fails at the right check and for the right reason, which the
+# check's output has to mention:
+#   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
+#   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
+#   a failing unit test in Go, in the site          unit (the failure's message)
+#   a failing behavior scenario                     behavior (what it expected), and behavior.json says it failed
+#   a failing journey                               e2e (what it expected), and e2e.json says it failed
+#   code no test runs, in Go and in the site        coverage (the file with that code)
+# Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault or
+# fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go, Node, Task and Docker with Compose v2.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 tmp="$(mktemp -d)"
@@ -87,12 +88,18 @@ elif grep -q 'no scenario in tests/behavior is named "No scenario has this name"
   pass "task behavior NAME=<a name no scenario has> fails, saying so"
 else fail "task behavior NAME=<a name no scenario has> fails, but not for that"; fi
 
-# caught <fault> <step> <check>: run the step on the copy with the fault planted, and check that it fails at <check>.
-# Then the fault comes out: the copy is as it was, with only the passing scenario and journey planted.
+# printed <check> prints what the failed check <check> printed in $tmp/checks.log: the lines below its ❌ line, up to
+# the next check.
+printed() { awk -v check="❌ $1" 'index($0, check) { on = 1; next } on && /^  (✅|❌|⏭️)/ { on = 0 } on' "$tmp/checks.log"; }
+# caught <fault> <step> <check> <reason> runs the step on the copy with the fault planted. It checks that the step
+# fails at <check>, and that what the check printed includes <reason>, such as the rule's name or the compiler's
+# message. That way a fault can't pass for caught when another rule fails in its place. Then the fault comes out, and
+# the copy is as it was, with only the passing scenario and journey planted.
 caught() {
   if checks "$2"; then fail "$1: task $2 passes"
-  elif grep -qF "❌ $3" "$tmp/checks.log"; then pass "$1: task $2 fails at \"$3\""
-  else fail "$1: task $2 fails, but not at \"$3\""; fi
+  elif ! grep -qF "❌ $3" "$tmp/checks.log"; then fail "$1: task $2 fails, but not at \"$3\""
+  elif printed "$3" | grep -qF -- "$4"; then pass "$1: task $2 fails at \"$3\", saying \"$4\""
+  else fail "$1: task $2 fails at \"$3\", but not saying \"$4\""; fi
   rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts"
   plant_tests
 }
@@ -117,13 +124,13 @@ package planted
 
 func unused() {}
 EOF
-caught "a lint error in Go" lint "go: golangci-lint"
+caught "a lint error in Go" lint "go: golangci-lint" "func unused is unused (unused)"
 
 put site/src/planted.ts <<'EOF'
 // A fault planted by scripts/faults.sh: `var` where the lint wants `const`.
 export var planted = 1;
 EOF
-caught "a lint error in the site" lint "site: eslint"
+caught "a lint error in the site" lint "site: eslint" "no-var"
 
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh: a string where an int goes.
@@ -132,19 +139,19 @@ package planted
 // Planted is the fault.
 var Planted int = "a string"
 EOF
-caught "a type error in Go" build "go: build"
+caught "a type error in Go" build "go: build" 'cannot use "a string"'
 
 put site/src/planted.ts <<'EOF'
 // A fault planted by scripts/faults.sh: a string where a number goes.
 export const planted: number = "a string";
 EOF
-caught "a type error in the site" build "site: astro check"
+caught "a type error in the site" build "site: astro check" "Type 'string' is not assignable to type 'number'"
 
 put tests/planted.ts <<'EOF'
 // A fault planted by scripts/faults.sh: a string where a number goes.
 export const planted: number = "a string";
 EOF
-caught "a type error in tests/" lint "tests: tsc"
+caught "a type error in tests/" lint "tests: tsc" "Type 'string' is not assignable to type 'number'"
 
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh.
@@ -160,7 +167,7 @@ func TestPlanted(t *testing.T) {
 	t.Fatal("a failure planted by scripts/faults.sh")
 }
 EOF
-caught "a failing unit test in Go" unit "go: unit tests (race)"
+caught "a failing unit test in Go" unit "go: unit tests (race)" "a failure planted by scripts/faults.sh"
 
 put site/src/planted.test.ts <<'EOF'
 import { expect, test } from "vitest";
@@ -169,15 +176,15 @@ test("a failure planted by scripts/faults.sh", () => {
   expect(1).toBe(2);
 });
 EOF
-caught "a failing unit test in the site" unit "site: unit tests (vitest)"
+caught "a failing unit test in the site" unit "site: unit tests (vitest)" "expected 1 to be 2"
 
 plant_tests "a planted fault"
-caught "a failing behavior scenario" behavior "tests: behavior (playwright-bdd)"
+caught "a failing behavior scenario" behavior "tests: behavior (playwright-bdd)" 'Expected: "a planted fault"'
 if [ "$(result behavior.json "$SCENARIO")" = failed ]; then pass "behavior.json says \"$SCENARIO\" failed"
 else echo "it says: $(result behavior.json "$SCENARIO")" >"$tmp/checks.log" && fail "behavior.json says \"$SCENARIO\" failed"; fi
 
 plant_tests ok "a planted fault"
-caught "a failing journey" e2e "tests: e2e (playwright)"
+caught "a failing journey" e2e "tests: e2e (playwright)" 'Expected: "a planted fault"'
 if [ "$(result e2e.json "$JOURNEY")" = failed ]; then pass "e2e.json says \"$JOURNEY\" failed"
 else echo "it says: $(result e2e.json "$JOURNEY")" >"$tmp/checks.log" && fail "e2e.json says \"$JOURNEY\" failed"; fi
 
@@ -203,7 +210,7 @@ func Sum(n int) int {
 	return total
 }
 EOF
-caught "code no test runs, in Go" coverage "go: coverage"
+caught "code no test runs, in Go" coverage "go: coverage" "internal/planted/planted.go"
 
 put site/src/planted.ts <<'EOF'
 // A fault planted by scripts/faults.sh: code no test runs.
@@ -235,7 +242,7 @@ export const product = (n: number): number => {
   return total;
 };
 EOF
-caught "code no test runs, in the site" coverage "site: coverage"
+caught "code no test runs, in the site" coverage "site: coverage" "site/src/planted.ts"
 
 echo
 if [ "$failed" -eq 0 ]; then echo "🎉 Every fault turned its step red."; else echo "💥 A check missed its fault (above)."; exit 1; fi

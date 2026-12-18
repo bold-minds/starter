@@ -271,12 +271,16 @@ site_coverage() {
   [ -n "$unit_ran" ] || site_unit >/dev/null 2>&1 || { echo "the unit tests fail: run task unit"; return 1; }
   # shellcheck disable=SC2016 # the ${...} are JavaScript's template strings, not the shell's
   node -e '
-    const t = require(process.argv[1]).total, min = Number(process.argv[2]);
+    const { total: t, ...files } = require(process.argv[1]), min = Number(process.argv[2]);
     require("node:fs").writeFileSync(process.argv[3], `${t.lines.pct}\n`);
     const low = ["lines", "statements", "functions", "branches"].filter((k) => t[k].pct < min);
     console.log(`site coverage: lines ${t.lines.pct}%, branches ${t.branches.pct}% (needs ${min}% each)`);
-    if (low.length) { console.log(`below ${min}%: ${low.join(", ")}`); process.exit(1); }
-  ' "$PWD/$OUT/site-coverage/coverage-summary.json" "$COVERAGE_MIN" "$RUN/coverage-site"
+    if (!low.length) process.exit(0);
+    console.log(`below ${min}%: ${low.join(", ")}. The files whose lines are below it:`);
+    for (const [file, c] of Object.entries(files).filter(([, c]) => c.lines.pct < min))
+      console.log(`  ${file.replace(process.argv[4], "")} ${c.lines.pct}%`);
+    process.exit(1);
+  ' "$PWD/$OUT/site-coverage/coverage-summary.json" "$COVERAGE_MIN" "$RUN/coverage-site" "$PWD/"
 }
 # coverage_json: .checks/coverage.json from both sides' percents, once both are known.
 coverage_json() {
