@@ -7,6 +7,7 @@
 - gci, gofumpt, golines and swaggo format the Go code beside gofmt and goimports. gci groups the imports: the standard library, other modules, then the app's own packages.
 - Each test step writes its results to `.checks/` as JSON, and deletes its old ones before it runs. gotestsum, pinned in go.mod as a Go tool, writes Go's. Coverage goes to `coverage.json`, with each side's percent, and the site's coverage check lists the files below the minimum on each measure that is low: lines, statements, functions or branches.
 - `task behavior NAME="..."` runs one scenario by its name, and `task e2e` and `task chaos` do the same for a journey or a chaos test. A name no test has fails. When the tests can't be listed at all, it prints the listing's own error.
+- The site's lint accepts a snake_case property in an interface or a type literal, and a snake_case key in an object, so the type of an API's answer names each field as the API does. Variables, functions and parameters are still camelCase.
 - `task faults` plants one fault of each kind in a copy of the repo and checks that the right step goes red, for that fault's reason. CI runs it when the checks change.
 
 ## v0.1.0
