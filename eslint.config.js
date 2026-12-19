@@ -164,6 +164,9 @@ export default defineConfig(
           selector: "objectLiteralProperty",
           format: ["camelCase", "UPPER_CASE", "snake_case"],
         },
+        // API fields keep the API's names: the owner's rule. A property of an interface or a type literal may be
+        // snake_case, so the type of an API's answer names each field as the API does, such as `due_on`.
+        { selector: "typeProperty", format: ["camelCase", "snake_case"] },
         {
           selector: "objectLiteralProperty",
           modifiers: ["requiresQuotes"],
@@ -175,6 +178,10 @@ export default defineConfig(
           format: null,
         },
       ],
+      // API fields keep the API's names: the owner's rule. ESLint's own rule leaves the names of properties to the
+      // rule above, so an object such as the zod schema of an API's answer may have snake_case keys. It still checks
+      // every other name, such as a variable, a function or a parameter.
+      camelcase: ["error", { properties: "never" }],
       // A parameter whose type is inferred, such as a Playwright fixture's, is left alone, and so are the types that
       // libraries hand a function and that can't be made readonly: the fetch Response, and Node's IncomingMessage and
       // ServerResponse.
