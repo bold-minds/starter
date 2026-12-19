@@ -9,6 +9,9 @@
 - `task behavior NAME="..."` runs one scenario by its name, and `task e2e` and `task chaos` do the same for a journey or a chaos test. A name no test has fails. When the tests can't be listed at all, it prints the listing's own error.
 - The site's lint accepts a snake_case property in an interface or a type literal, and a snake_case key in an object, so the type of an API's answer names each field as the API does. Variables, functions and parameters are still camelCase.
 - `task faults` plants one fault of each kind in a copy of the repo and checks that the right step goes red, for that fault's reason. CI runs it when the checks change.
+- Go tests are named `Test_[<Type>_]<Function>_[With<Arrangement>_]<Succeeds|Fails>`, so `TestServe_Fails_WithABrokenListener` is now `Test_Serve_WithABrokenListener_Fails`.
+- The site's unit test is a `describe` with a `test.for` table, and its case is titled `succeeds: $name`.
+- A workflow closes the issues a pull request names when it merges into a branch other than main, because GitHub only does that for main.
 
 ## v0.1.0
 

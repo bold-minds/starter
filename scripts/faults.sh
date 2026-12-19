@@ -165,7 +165,7 @@ package planted_test
 
 import "testing"
 
-func TestPlanted(t *testing.T) {
+func Test_Planted_Succeeds(t *testing.T) {
 	t.Parallel()
 	t.Fatal("a failure planted by scripts/faults.sh")
 }

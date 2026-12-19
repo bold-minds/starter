@@ -15,7 +15,7 @@ import (
 	"github.com/bold-minds/starter/internal"
 )
 
-func TestNew_Succeeds(t *testing.T) {
+func Test_New_Succeeds(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -49,7 +49,7 @@ func TestNew_Succeeds(t *testing.T) {
 	}
 }
 
-func TestServe_Succeeds(t *testing.T) {
+func Test_Serve_Succeeds(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
@@ -76,7 +76,7 @@ func (brokenListener) Accept() (net.Conn, error) {
 
 var errBroken = errors.New("the network is down")
 
-func TestServe_Fails_WithABrokenListener(t *testing.T) {
+func Test_Serve_WithABrokenListener_Fails(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
