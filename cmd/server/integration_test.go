@@ -99,7 +99,7 @@ func (p *program) ask(t *testing.T, method, path string) (int, string) {
 	return res.StatusCode, string(body)
 }
 
-func TestRun_Succeeds(t *testing.T) {
+func Test_Run_Succeeds(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -141,7 +141,7 @@ func TestRun_Succeeds(t *testing.T) {
 // A request the program is in the middle of when it is told to stop gets its whole answer before run returns. The
 // request asks to send its body only once the server has read its head (Expect: 100-continue), so the test knows the
 // server holds it, and sends that body only after the program stopped taking new connections.
-func TestRun_Succeeds_WithARequestInFlight(t *testing.T) {
+func Test_Run_WithARequestInFlight_Succeeds(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
@@ -266,7 +266,7 @@ func failedStarts(t *testing.T) []failedStart {
 	}
 }
 
-func TestRun_Fails(t *testing.T) {
+func Test_Run_Fails(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range failedStarts(t) {

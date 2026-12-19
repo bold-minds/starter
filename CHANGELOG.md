@@ -8,6 +8,8 @@
 - Each test step writes its results to `.checks/` as JSON, and deletes its old ones before it runs. gotestsum, pinned in go.mod as a Go tool, writes Go's. Coverage goes to `coverage.json`, with each side's percent, and the site's coverage check lists the files below the minimum on each measure that is low: lines, statements, functions or branches.
 - `task behavior NAME="..."` runs one scenario by its name, and `task e2e` and `task chaos` do the same for a journey or a chaos test. A name no test has fails. When the tests can't be listed at all, it prints the listing's own error.
 - `task faults` plants one fault of each kind in a copy of the repo and checks that the right step goes red, for that fault's reason. CI runs it when the checks change.
+- Go tests are named `Test_[<Type>_]<Function>_[With<Arrangement>_]<Succeeds|Fails>`, so `TestServe_Fails_WithABrokenListener` is now `Test_Serve_WithABrokenListener_Fails`.
+- The site's unit test is a `describe` with a `test.for` table, and its case is titled `succeeds: $name`.
 
 ## v0.1.0
 

@@ -4,6 +4,8 @@ The same start for every app: a Go program and an Astro site with Svelte and Tai
 
 Each side has unit tests beside its code, and integration tests that run it as a whole through its entry points, in the test's own process. The program's integration tests sit beside it in `cmd/server/` and start it through `run` on a free port, including the case where a request is still in flight when it stops and still gets its answer. The site's are in `site/integration/` and serve what `astro build` made. Tests against the whole app running in Docker Compose go in `tests/` at the root, all of them TypeScript with Playwright: `tests/behavior/` for Gherkin scenarios (with playwright-bdd), `tests/e2e/` for journeys, and `tests/chaos/` for a part of the app failing on purpose. A test can drive the browser on the site, call the server's API with Playwright's request client, or both, and `tests/programs.ts` gives it both addresses. GitHub runs the same `task validate` on every pull request.
 
+A Go test's name is its parts split by `_`: `Test_[<Type>_]<Function>_[With<Arrangement>_]<Succeeds|Fails>`, such as `Test_New_Succeeds` or `Test_Serve_WithABrokenListener_Fails`. `With<Arrangement>` is there only when the test's Arrange code differs from the other tests of that function and outcome, and each case in a test's table has a name in plain words. A site test is a `describe` for what it tests, with its cases in `test.for` tables titled `succeeds: $name` or `fails: $name`, as in `site/src/pages/_index.test.ts`.
+
 An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`.
 
 ## Run and check it
