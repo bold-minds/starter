@@ -1,6 +1,7 @@
 import { svelteTesting } from "@testing-library/svelte/vite";
 import { getViteConfig } from "astro/config";
-import "vitest/config"; // gives getViteConfig's options the `test` key
+// Gives getViteConfig's options the `test` key.
+import "vitest/config";
 
 // Two projects. `unit`: src/**/*.test.ts, each beside the code it tests. They run the TypeScript, Astro and Svelte
 // code as the browser does: Astro's own Vite setup (so the Svelte integration compiles the components and a test can

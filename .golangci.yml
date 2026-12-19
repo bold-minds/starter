@@ -8,35 +8,9 @@ run:
     - integration
 
 linters:
-  default: none
-  enable:
-    - bodyclose # a response body is closed
-    - containedctx # a context is passed, never kept in a struct
-    - contextcheck # a function passes on the context it was given
-    - cyclop # a function's complexity at most 15
-    - depguard # no web framework but Fiber v3
-    - errcheck # no error dropped, `_ =` included
-    - errorlint # wrapped errors compared with errors.Is and errors.As, never ==
-    - funlen # a function at most 50 lines
-    - gochecknoinits # no init()
-    - godox
-    - gosec
-    - govet
-    - ineffassign
-    - lll # a line at most 120 characters
-    - nakedret # every return names what it returns
-    - noctx # an outside call carries a context, so it can time out
-    - nolintlint # a nolint names its linter and says why
-    - paralleltest # every test and subtest calls t.Parallel(): the tests run side by side
-    - tparallel # t.Parallel() in a test and its subtests both, never one of the two
-    - revive
-    - staticcheck
-    - tagliatelle # a JSON field's tag is snake_case
-    - testifylint # testify's assert and require used the way testify says
-    - thelper # a test helper calls t.Helper()
-    - unused
-    - usetesting # t.TempDir(), t.Setenv() and t.Context() in tests
-    - wrapcheck # an error from another package is wrapped with what was being done
+  default: all
+  disable:
+    - wsl # golangci-lint says it is replaced by wsl_v5, which is on
   settings:
     cyclop:
       max-complexity: 15
@@ -63,8 +37,6 @@ linters:
       statements: -1
     govet:
       enable-all: true
-      disable:
-        - fieldalignment
       settings:
         shadow:
           strict: true
@@ -76,6 +48,7 @@ linters:
       require-explanation: true
       require-specific: true
     revive:
+      enable-all-rules: true
       rules:
         - name: argument-limit # at most 4 parameters
           arguments: [4]
@@ -84,48 +57,53 @@ linters:
             - max: 400
               skipComments: true
               skipBlankLines: true
-        - name: context-as-argument
-        - name: error-strings
-        - name: exported # no stutter in a prefixed name: subscriptions.SubscriptionsStore
-        - name: receiver-naming
-        - name: var-naming
+        # These measure what lll, cyclop and funlen measure, so they use the same limits.
+        - name: line-length-limit
+          arguments: [120]
+        - name: cyclomatic
+          arguments: [15]
+        - name: function-length # lines only, as funlen counts them
+          arguments: [0, 50]
+        # Off because it costs more than it gives. mnd and goconst, which are on, already catch magic numbers and
+        # repeated strings. add-constant also flags every 0, 1 and 2, such as an exit code's `return 2`, and each
+        # value a table test writes out, such as "-addr" in three rows.
+        - name: add-constant
+          disabled: true
+    exhaustruct:
+      # Options structs from the standard library and Fiber, such as net.ListenConfig{} and fiber.ListenConfig, are
+      # made to be filled in part: a field left out takes its default. The app's own structs are still checked.
+      # A pattern matches the whole name, the import path then the type: net.ListenConfig.
+      exclude:
+        - '[a-z0-9/]+\.[A-Za-z0-9_]+' # the standard library, whose import paths have no dot
+        - 'github\.com/gofiber/fiber/v3\..+'
+    varnamelen:
+      # tt is the name Go's table tests give the row they are running; the tests are written that way.
+      ignore-names: [tt]
     tagliatelle:
       case:
         rules:
           json: snake
   exclusions:
     generated: lax
-    presets:
-      - comments
-      - common-false-positives
-      - legacy
-      - std-error-handling
-    rules:
-      # A test may ignore an error it does not check, build commands and paths from its own fixtures, run long and
-      # hand back what a call returned as it came.
-      - linters:
-          - bodyclose
-          - errcheck
-          - funlen
-          - gosec
-          - noctx
-          - wrapcheck
-        path: _test\.go
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
 
 issues:
-  max-same-issues: 50
+  max-issues-per-linter: 0
+  max-same-issues: 0
 
+# `golangci-lint fmt` rewrites the files the way these want them, and `task lint` fails on a file they would change.
 formatters:
   enable:
+    - gci
     - gofmt
+    - gofumpt
     - goimports
+    - golines
+    - swaggo
+  settings:
+    gci:
+      # The standard library first, then other modules, then the app's own packages, each group apart.
+      sections: [standard, default, localmodule]
+    golines:
+      max-len: 120 # the same as lll
   exclusions:
     generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$

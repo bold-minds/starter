@@ -1,5 +1,5 @@
-import { defineConfig } from "@playwright/test";
-import { defineBddConfig } from "playwright-bdd";
+import { defineConfig, type ReporterDescription } from "@playwright/test";
+import { cucumberReporter, defineBddConfig } from "playwright-bdd";
 
 // Every test that runs against the whole app in Docker Compose, in TypeScript with Playwright; its paths are from this
 // folder. Behavior tests: behavior/*.feature, each scenario's Given/When/Then as its story words it, their steps in
@@ -9,9 +9,18 @@ import { defineBddConfig } from "playwright-bdd";
 // copies of the app, which Docker Compose starts from ../compose.yaml (`task behavior`, `task e2e` and `task chaos`
 // bring them up and down): the config starts nothing. Every test runs side by side with the others, one worker per
 // copy (COPIES), and starts from its worker's copy restarted on empty data: programs.ts does both.
+
+// The behavior tests also write Cucumber JSON, to the file RESULTS_CUCUMBER names, when scripts/checks.sh names one.
+// The other tests get Playwright's own JSON report from the command line instead (--reporter=list,json).
+const cucumber = process.env.RESULTS_CUCUMBER ?? "";
+const reporter: ReporterDescription[] = [["list"]];
+if (cucumber !== "") {
+  reporter.push(cucumberReporter("json", { outputFile: cucumber }));
+}
+
 export default defineConfig({
   outputDir: "test-results",
-  reporter: "list",
+  reporter,
   fullyParallel: true,
   workers: Number(process.env.COPIES ?? "1"),
   use: {

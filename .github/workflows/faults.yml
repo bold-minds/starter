@@ -1,0 +1,76 @@
+# `task faults` on a pull request or a push to main that changes the checks: the files that make up `task validate`
+# and the tools and settings it runs with. It plants one fault of each kind in a copy of the repo and checks that the
+# step meant to catch it goes red (scripts/faults.sh). It is its own workflow, apart from checks.yml, so that it runs
+# only when the checks change. It needs the same setup as `task validate`.
+# Every action is pinned to a commit.
+name: faults
+
+# A push to main checks the same paths as a pull request: the YAML anchor &checks names the list once.
+"on":
+  pull_request:
+    paths: &checks
+      - "**/Dockerfile*" # each Dockerfile and the Dockerfile.dockerignore beside it
+      - .github/workflows/**
+      - .gitignore
+      - .golangci.yml
+      - .npmrc
+      - Taskfile.yml
+      - compose.yaml
+      - eslint.config.js
+      - go.mod
+      - go.sum
+      - package-lock.json
+      - package.json
+      - scripts/**
+      - site/astro.config.mjs
+      - site/package.json
+      - site/svelte.config.js
+      - site/tsconfig.json
+      - site/vitest.config.ts
+      - tests/playwright.config.ts
+      - tests/programs.ts
+      - tests/tsconfig.json
+  push:
+    branches: [main]
+    paths: *checks
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faults-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  faults:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true # the module and build caches, keyed by go.sum
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # The browser `task setup` installs, keyed by the lock file that pins Playwright.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
+        with:
+          version: 3.49.1
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # The copy runs `task setup` itself; this one puts the browser's system libraries and golangci-lint in place.
+      - run: task setup
+      - name: The browser's system libraries
+        run: npx playwright install-deps chromium
+      # golangci-lint, which `task setup` installs with go install, on the PATH.
+      - run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Docker Compose
+        run: docker compose version
+      - run: task faults

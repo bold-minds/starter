@@ -15,14 +15,18 @@ func New() *fiber.App {
 	app.Get("/health", func(c fiber.Ctx) error {
 		return c.SendString("ok")
 	})
+
 	return app
 }
 
-// Serve answers on ln until ctx is done, then stops.
-func Serve(ctx context.Context, ln net.Listener) error {
+// Serve answers on listener until ctx is done, then stops.
+func Serve(ctx context.Context, listener net.Listener) error {
 	cfg := fiber.ListenConfig{GracefulContext: ctx, DisableStartupMessage: true}
-	if err := New().Listener(ln, cfg); err != nil {
+
+	err := New().Listener(listener, cfg)
+	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
+
 	return nil
 }

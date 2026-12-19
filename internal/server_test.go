@@ -17,11 +17,12 @@ import (
 
 func TestNew_Succeeds(t *testing.T) {
 	t.Parallel()
+
 	tests := []struct {
 		name   string
 		path   string
-		status int
 		body   string
+		status int
 	}{
 		{name: "health says it is up", path: "/health", status: http.StatusOK, body: "ok"},
 		{name: "an unknown path is not found", path: "/nothing-here", status: http.StatusNotFound, body: "Not Found"},
@@ -38,9 +39,10 @@ func TestNew_Succeeds(t *testing.T) {
 
 			// Assert
 			require.NoError(t, err)
-			defer res.Body.Close()
+
 			body, err := io.ReadAll(res.Body)
 			require.NoError(t, err)
+			require.NoError(t, res.Body.Close())
 			assert.Equal(t, tt.status, res.StatusCode)
 			assert.Equal(t, tt.body, string(body))
 		})
@@ -51,13 +53,14 @@ func TestServe_Succeeds(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	// Act
-	err = internal.Serve(ctx, ln)
+	err = internal.Serve(ctx, listener)
 
 	// Assert
 	assert.NoError(t, err)
@@ -77,12 +80,12 @@ func TestServe_Fails_WithABrokenListener(t *testing.T) {
 	t.Parallel()
 
 	// Arrange
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	t.Cleanup(func() { ln.Close() })
+	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
 
 	// Act
-	err = internal.Serve(t.Context(), brokenListener{ln})
+	err = internal.Serve(t.Context(), brokenListener{listener})
 
 	// Assert
 	require.ErrorIs(t, err, errBroken)

@@ -15,25 +15,29 @@ process.env.ASTRO_NODE_AUTOSTART = "disabled";
 const entry = fileURLToPath(
   new URL("../dist/server/entry.mjs", import.meta.url),
 );
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the built entry has no types; this is its handler's
 const { handler } = (await import(/* @vite-ignore */ entry)) as {
   handler: (req: IncomingMessage, res: ServerResponse) => void;
 };
 
-// serve starts the built site on a free port and gives its address; it stops when the test ends.
+// Starts the built site on a free port and gives its address; it stops when the test ends.
 const serve = async (): Promise<string> => {
   const server = createServer(handler);
-  await new Promise<void>((listening) =>
-    server.listen(0, "127.0.0.1", listening),
-  );
+  await new Promise<void>((listening) => {
+    server.listen(0, "127.0.0.1", listening);
+  });
   onTestFinished(() => {
     server.close();
   });
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a server listening on a port has an AddressInfo
   const { port } = server.address() as AddressInfo;
   return `http://127.0.0.1:${String(port)}`;
 };
 
-// page reads an answer's HTML: its title and its first heading.
-const page = async (res: Response) => {
+// Reads an answer's HTML: its title and its first heading.
+const page = async (
+  res: Response,
+): Promise<{ title: string; heading: string | null }> => {
   const { document } = new JSDOM(await res.text()).window;
   const heading = within(document.body).getByRole("heading", { level: 1 });
   return { title: document.title, heading: heading.textContent };
