@@ -10,6 +10,7 @@
 - `task faults` plants one fault of each kind in a copy of the repo and checks that the right step goes red, for that fault's reason. CI runs it when the checks change.
 - Go tests are named `Test_[<Type>_]<Function>_[With<Arrangement>_]<Succeeds|Fails>`, so `TestServe_Fails_WithABrokenListener` is now `Test_Serve_WithABrokenListener_Fails`.
 - The site's unit test is a `describe` with a `test.for` table, and its case is titled `succeeds: $name`.
+- A workflow closes the issues a pull request names when it merges into a branch other than main, because GitHub only does that for main.
 
 ## v0.1.0
 

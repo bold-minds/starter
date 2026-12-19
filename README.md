@@ -6,6 +6,8 @@ Each side has unit tests beside its code, and integration tests that run it as a
 
 A Go test's name is its parts split by `_`: `Test_[<Type>_]<Function>_[With<Arrangement>_]<Succeeds|Fails>`, such as `Test_New_Succeeds` or `Test_Serve_WithABrokenListener_Fails`. `With<Arrangement>` is there only when the test's Arrange code differs from the other tests of that function and outcome, and each case in a test's table has a name in plain words. A site test is a `describe` for what it tests, with its cases in `test.for` tables titled `succeeds: $name` or `fails: $name`, as in `site/src/pages/_index.test.ts`.
 
+GitHub closes the issues a pull request names (`Closes #N`) only when it merges into main. When a pull request merges into any other branch, such as a milestone's, `.github/workflows/close-issues.yml` closes them.
+
 An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 | tar -x -C <app>`.
 
 ## Run and check it
