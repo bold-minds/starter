@@ -12,7 +12,15 @@ An app starts as a copy of this repo at a tag, for example `git archive v1.0.0 |
 
 ## Run and check it
 
-You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose v2.
+You need:
+
+- Go 1.26, and a C compiler such as gcc or clang: the Go tests run with the race detector (`-race`), which needs cgo.
+- Go's bin folder, `$(go env GOPATH)/bin`, on your PATH: `task setup` installs golangci-lint there.
+- Node 22, 22.23.4 or later: astro 7.4.14 needs it.
+- [Task](https://taskfile.dev), and Docker with Compose v2.
+- On Linux, the browser's system libraries: run `npx playwright install-deps chromium` once after `task setup` (it installs them with sudo). CI does the same.
+
+Then:
 
 - `task setup` installs the Go modules and golangci-lint, the site's packages, and a browser for the tests.
 - `task run` starts the program on http://127.0.0.1:8080 and the site on http://localhost:4321 together. Ctrl-C stops both. The program keeps its data in `.data/server/` then; started with no `-data`, it keeps it in `data/`. Git ignores both folders, and the program's image leaves them out.
