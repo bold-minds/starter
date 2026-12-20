@@ -17,14 +17,17 @@ stop() {
   for child in $(pgrep -P "$1"); do stop "$child"; done
   kill "$1" 2>/dev/null
 }
-# stop_all stops every part, and waits until they have all stopped.
+# stop_all stops every part, and waits until they have all stopped. A second Ctrl-C meanwhile would end the wait and
+# leave a part running, so it is ignored.
 stop_all() {
   local part
+  trap '' INT TERM
   for part in "${parts[@]}"; do stop "$part"; done
   wait
 }
 trap stop_all EXIT
-trap 'exit 130' INT TERM
+# Ctrl-C, or a SIGTERM, is a stop the person asked for: a clean one.
+trap 'exit 0' INT TERM
 
 for main in cmd/*/main.go; do
   [ -f "$main" ] || continue

@@ -7,9 +7,9 @@
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
 # of `task validate` is green, that each step left its result files in .checks/, that `task behavior NAME=...` runs a
 # scenario by its name and fails for a name no scenario has, that git ignores the folder each program keeps its data
-# in when it isn't given -data, and that `task run` stops the app and fails when a program can't start. Then it plants
-# one fault at a time, runs the one step that should catch it, and checks that the step fails at the right check and
-# for the right reason, which the check's output has to mention:
+# in when it isn't given -data, and that `task run` stops the app and fails when a program can't start, and stops it
+# and exits 0 on Ctrl-C. Then it plants one fault at a time, runs the one step that should catch it, and checks that
+# the step fails at the right check and for the right reason, which the check's output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
 #   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
@@ -136,6 +136,28 @@ if [ "$code" -ne 0 ] && grep -q "so the rest are stopping too" "$tmp/checks.log"
 else
   echo "exit code $code; still running: ${left:-nothing}" >>"$tmp/checks.log"
   fail "task run stops the rest of the app and fails when a program can't start"
+fi
+
+# Ctrl-C on `task run`, once every program listens and the site is ready, stops the whole app, cleanly: it exits 0.
+# The first program takes a port free now, from the system.
+programs="$(compgen -G "$copy/cmd/*/main.go" | wc -l)"
+up() {
+  [ "$(grep -c "msg=listening" "$tmp/checks.log")" -ge "$programs" ] &&
+    { ! compgen -G "$copy/*/astro.config.mjs" >/dev/null || grep -q "ready in" "$tmp/checks.log"; }
+}
+run_app "$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => {
+  console.log(s.address().port);
+  s.close();
+});')"
+until up || ! kill -0 "$run" 2>/dev/null; do sleep 1; done
+# A terminal's Ctrl-C reaches each process of the group once. `timeout`, which no terminal has, would pass it on
+# again, and Task gives up waiting at the third, so it is left out.
+for process in $(pgrep -g "$run"); do [ "$process" = "$run" ] || kill -INT "$process" 2>/dev/null; done
+ended
+if [ "$code" -eq 0 ] && [ -z "$left" ]; then pass "Ctrl-C on task run stops the app and exits 0"
+else
+  echo "exit code $code; still running: ${left:-nothing}" >>"$tmp/checks.log"
+  fail "Ctrl-C on task run stops the app and exits 0"
 fi
 
 # printed <check> prints what the failed check <check> printed in $tmp/checks.log: the lines below its ❌ line, up to
