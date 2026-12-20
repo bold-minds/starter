@@ -21,6 +21,7 @@
 - Git ignores `data/`, the folder the server keeps its data in when it isn't given `-data`, and its image's build leaves it out, as both did only for `.data/`, where `task run` puts it. A `git add .` after running the program with its defaults could have committed its data. `task faults` starts each program with no `-data` and checks git ignores a file in the folder it made.
 - Every push to main gets its checks and its faults run to the end. All pushes to main shared one concurrency group, so a second merge cancelled the first one's run, and nobody could tell which merge broke main. A new push to a pull request still cancels the run on its last one.
 - The README lists all that `task validate` needs on a new computer: a C compiler for Go's race detector, Go's bin folder on the PATH for golangci-lint, Node 22.23.4 or later, which astro needs, and on Linux the browser's system libraries.
+- `task run` stops the rest of the app and fails when one part of it stops by itself, such as a program that can't have its port. It used to leave the site running and exit 0 at the end. It runs `scripts/run.sh` now, since Task's own shell has no `wait -n`. `task faults` starts `task run` with a port that can't be one and checks it fails and leaves nothing running.
 
 ## v0.1.0
 

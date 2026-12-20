@@ -5,10 +5,11 @@
 #
 # It copies the app as it stands, the files git tracks and new ones it doesn't ignore, to a temporary folder and runs
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
-# of `task validate` is green, that each step left its result files in .checks/, and that `task behavior NAME=...`
-# runs a scenario by its name and fails for a name no scenario has, and that git ignores the folder each program keeps
-# its data in when it isn't given -data. Then it plants one fault at a time, runs the one step that should catch it,
-# and checks that the step fails at the right check and for the right reason, which the check's output has to mention:
+# of `task validate` is green, that each step left its result files in .checks/, that `task behavior NAME=...` runs a
+# scenario by its name and fails for a name no scenario has, that git ignores the folder each program keeps its data
+# in when it isn't given -data, and that `task run` stops the app and fails when a program can't start. Then it plants
+# one fault at a time, runs the one step that should catch it, and checks that the step fails at the right check and
+# for the right reason, which the check's output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
 #   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
@@ -107,6 +108,24 @@ for main in "$copy"/cmd/*/main.go; do
   else echo "git shows: $shown" >"$tmp/checks.log" && fail "git ignores the data $program keeps by default"; fi
   for folder in $made; do rm -rf "${copy:?}/$folder"; done
 done
+
+# `task run` stops the whole app and fails when a part of it stops by itself: here the first program, given a port
+# that can't be one, 99999. A run still going after two minutes is killed, with what it left running from the copy
+# (Task waits on its command when told to stop), and fails the check.
+(cd "$copy" && exec task run RUN_PORT=99999) >"$tmp/checks.log" 2>&1 &
+run=$!
+(sleep 120 && kill -KILL "$run") >/dev/null 2>&1 &
+watchdog=$!
+wait "$run"
+code=$?
+kill "$watchdog" 2>/dev/null
+left="$(pgrep -fl "$copy/")" && pkill -f "$copy/"
+if [ "$code" -ne 0 ] && grep -q "so the rest are stopping too" "$tmp/checks.log" && [ -z "$left" ]; then
+  pass "task run stops the rest of the app and fails when a program can't start"
+else
+  echo "exit code $code; still running: ${left:-nothing}" >>"$tmp/checks.log"
+  fail "task run stops the rest of the app and fails when a program can't start"
+fi
 
 # printed <check> prints what the failed check <check> printed in $tmp/checks.log: the lines below its ❌ line, up to
 # the next check.
