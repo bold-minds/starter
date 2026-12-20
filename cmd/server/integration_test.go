@@ -235,9 +235,6 @@ func failedStarts(t *testing.T) []failedStart {
 	file := filepath.Join(folder, "a-file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 
-	readOnly := filepath.Join(folder, "read-only")
-	require.NoError(t, os.Mkdir(readOnly, 0o500))
-
 	return []failedStart{
 		{
 			name: "a flag it doesn't take", args: []string{"-nope"}, code: exitBadFlags,
@@ -254,14 +251,6 @@ func failedStarts(t *testing.T) []failedStart {
 		{
 			name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: exitFailed,
 			logs: []string{`msg="cannot start" error="data folder: mkdir `, "not a directory"},
-		},
-		{
-			name: "a data folder it can't write",
-			args: []string{"-addr", "127.0.0.1:0", "-data", readOnly},
-			code: exitFailed,
-			logs: []string{
-				`msg="cannot start" error="data folder: open ` + readOnly + "/.writable-", "permission denied",
-			},
 		},
 	}
 }
@@ -290,4 +279,31 @@ func Test_Run_Fails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Root writes to a folder whatever its mode, so as root, the usual user in a container, no folder is one it can't
+// write, and the test is skipped.
+func Test_Run_WithADataFolderItCantWrite_Fails(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a folder of mode 0500")
+	}
+
+	// Arrange: a program that starts anyway stops after a while, so the test fails rather than hangs
+	readOnly := filepath.Join(t.TempDir(), "read-only")
+	require.NoError(t, os.Mkdir(readOnly, 0o500))
+
+	var logs strings.Builder
+
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+
+	// Act
+	code := run(ctx, []string{"-addr", "127.0.0.1:0", "-data", readOnly}, &logs)
+
+	// Assert
+	assert.Equal(t, exitFailed, code)
+	assert.Contains(t, logs.String(), `msg="cannot start" error="data folder: open `+readOnly+"/.writable-")
+	assert.Contains(t, logs.String(), "permission denied")
 }
