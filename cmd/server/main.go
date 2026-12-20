@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/bold-minds/starter/internal/httpserver"
 )
@@ -20,12 +21,15 @@ import (
 // The exit codes run returns.
 const (
 	exitStopped  = 0 // stopped when told to, with every request in flight answered first
-	exitFailed   = 1 // it can't start or answer
+	exitFailed   = 1 // it can't start or answer, or it stopped before answering every request in flight
 	exitBadFlags = 2 // a flag it doesn't take
 )
 
 // dataFolderMode is the data folder's permissions when the program makes it.
 const dataFolderMode = 0o750
+
+// drain is how long a stop waits for the requests in flight to be answered.
+const drain = 10 * time.Second
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stderr))
@@ -56,7 +60,7 @@ func run(ctx context.Context, args []string, logs io.Writer) int {
 
 	log.Info("listening", "addr", listener.Addr().String())
 
-	err = httpserver.Serve(ctx, listener)
+	err = httpserver.Serve(ctx, listener, drain)
 	if err != nil {
 		log.Error("stopped", "error", err)
 

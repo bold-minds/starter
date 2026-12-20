@@ -14,6 +14,7 @@
 - A workflow closes the issues a pull request names when it merges into a branch other than main, because GitHub only does that for main.
 - Every pull request starts from the same description: Why, the issue it closes, What and How to check.
 - The server's HTTP server is the package `httpserver`, in `internal/httpserver/`, named for what it does, so the program calls `httpserver.Serve`. It was the package `internal`, in `internal/` itself.
+- A stop that runs out of time before every request in flight is answered now fails: the server logs why and exits 1. Fiber hands that error only to its `OnPostShutdown` hook, so the server used to exit 0 with the request cut off and nothing logged. `httpserver.Serve` takes how long a stop waits, and the program gives it 10 seconds.
 
 ## v0.1.0
 
