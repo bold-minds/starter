@@ -37,8 +37,9 @@ name: faults
 permissions:
   contents: read
 
+# As in checks.yml: a pull request's new push cancels its last run, and each push to main runs to the end.
 concurrency:
-  group: faults-${{ github.ref }}
+  group: faults-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:

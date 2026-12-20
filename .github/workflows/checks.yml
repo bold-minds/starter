@@ -13,8 +13,10 @@ name: checks
 permissions:
   contents: read
 
+# A new push to a pull request cancels the checks still running on its last one. Each push to main is a group of its
+# own, so its checks always finish: a later merge can't cancel them, or leave main with a commit nobody checked.
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
