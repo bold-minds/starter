@@ -11,6 +11,7 @@
 # check's output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
+#   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
 #   a failing unit test in Go, in the site          unit (the failure's message)
 #   a failing behavior scenario                     behavior (what it expected), and behavior.json says it failed
 #   a failing journey                               e2e (what it expected), and e2e.json says it failed
@@ -157,6 +158,21 @@ put tests/planted.ts <<'EOF'
 export const planted: number = "a string";
 EOF
 caught "a type error in tests/" lint "tests: tsc" "Type 'string' is not assignable to type 'number'"
+
+# newer_node prints a file that calls randomUUIDv7, which came in Node 26. Node's types are those of the Node the app
+# runs on, 22, so the type check refuses it.
+newer_node() {
+  cat <<'EOF'
+// A fault planted by scripts/faults.sh: a function Node 22 doesn't have.
+import { randomUUIDv7 } from "node:crypto";
+
+export const planted: string = randomUUIDv7();
+EOF
+}
+newer_node | put site/src/planted.ts
+caught "a function newer than Node 22, in the site" build "site: astro check" "no exported member named 'randomUUIDv7'"
+newer_node | put tests/planted.ts
+caught "a function newer than Node 22, in tests/" lint "tests: tsc" "no exported member named 'randomUUIDv7'"
 
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh.
