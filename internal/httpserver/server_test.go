@@ -1,4 +1,4 @@
-package internal_test
+package httpserver_test
 
 import (
 	"context"
@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/bold-minds/starter/internal"
+	"github.com/bold-minds/starter/internal/hold"
+	"github.com/bold-minds/starter/internal/httpserver"
 )
 
 func Test_New_Succeeds(t *testing.T) {
@@ -35,7 +37,7 @@ func Test_New_Succeeds(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
 
 			// Act
-			res, err := internal.New().Test(req)
+			res, err := httpserver.New().Test(req)
 
 			// Assert
 			require.NoError(t, err)
@@ -60,10 +62,37 @@ func Test_Serve_Succeeds(t *testing.T) {
 	cancel()
 
 	// Act
-	err = internal.Serve(ctx, listener)
+	err = httpserver.Serve(ctx, listener, time.Second)
 
 	// Assert
 	assert.NoError(t, err)
+}
+
+// A stop that runs out of time with a request still unanswered fails, rather than passing for a clean stop. The
+// request waits for 100 Continue before its body (Expect: 100-continue) and never sends it, so it stays open.
+func Test_Serve_WithARequestStillOpen_Fails(t *testing.T) {
+	t.Parallel()
+
+	// Arrange
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	served := make(chan error, 1)
+
+	go func() { served <- httpserver.Serve(ctx, listener, 10*time.Millisecond) }()
+
+	hold.Request(t, listener.Addr().String())
+
+	// Act
+	stop()
+
+	// Assert
+	err = <-served
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.EqualError(t, err, "stop: context deadline exceeded")
 }
 
 // brokenListener is a listener whose every Accept fails.
@@ -85,7 +114,7 @@ func Test_Serve_WithABrokenListener_Fails(t *testing.T) {
 	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
 
 	// Act
-	err = internal.Serve(t.Context(), brokenListener{listener})
+	err = httpserver.Serve(t.Context(), brokenListener{listener}, time.Second)
 
 	// Assert
 	require.ErrorIs(t, err, errBroken)

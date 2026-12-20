@@ -5,19 +5,24 @@
 #
 # It copies the app as it stands, the files git tracks and new ones it doesn't ignore, to a temporary folder and runs
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
-# of `task validate` is green, that each step left its result files in .checks/, and that `task behavior NAME=...`
-# runs a scenario by its name and fails for a name no scenario has. Then it plants one fault at a time, runs the one
-# step that should catch it, and checks that the step fails at the right check and for the right reason, which the
-# check's output has to mention:
+# of `task validate` is green, that each step left its result files in .checks/, that `task behavior NAME=...` runs a
+# scenario by its name and fails for a name no scenario has, that git and the program's image build leave out the
+# folder each program keeps its data in when it isn't given -data, and that `task run` stops the app and fails when a
+# program can't start, and stops it and exits 0 on Ctrl-C. Then it plants one fault at a time, runs the one step that
+# should catch it, and checks that the step fails at the right check and for the right reason, which the check's
+# output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
+#   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
 #   a failing unit test in Go, in the site          unit (the failure's message)
 #   a failing behavior scenario                     behavior (what it expected), and behavior.json says it failed
 #   a failing journey                               e2e (what it expected), and e2e.json says it failed
+#   a journey left focused with `.only`             e2e (Playwright's forbidOnly)
 #   code no test runs, in Go and in the site        coverage (the file with that code)
 # Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault or
 # fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go,
-# Node, Task and Docker with Compose v2.
+# Node, Task and Docker with Compose v2; and `timeout`, which Linux has (on macOS, from Homebrew's coreutils, with its
+# gnubin folder on the PATH).
 set -u
 cd "$(dirname "$0")/.." || exit 2
 tmp="$(mktemp -d)"
@@ -38,8 +43,9 @@ git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do [ ! -
   tar --null -T - -cf - | tar -xf - -C "$copy"
 (cd "$copy" && git init -q && task setup) >"$tmp/checks.log" 2>&1 || { fail "task setup in the copy" && exit 1; }
 
-# plant_tests plants a scenario and a journey that pass: the server says it is up, and the site shows its first page.
-# Given a word the server should say, or a heading the page should show, it plants one that fails instead.
+# plant_tests plants a scenario and a journey that pass: the server says it is up, and the site's first page opens
+# while it is. Given a word the server should say to the scenario or to the journey, it plants one that fails instead.
+# Neither looks at what the page shows, which is the app's own and changes when its first screen comes.
 SCENARIO="The server says it is up"
 JOURNEY="A visitor opens the site while the server is up"
 plant_tests() {
@@ -61,9 +67,9 @@ EOF
 import { expect, test } from "../programs.ts";
 
 test("$JOURNEY", async ({ page, api }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("${2:-site}");
-  expect(await (await api.get("/health")).text()).toBe("ok");
+  const opened = await page.goto("/");
+  expect(opened?.ok()).toBe(true);
+  expect(await (await api.get("/health")).text()).toBe("${2:-ok}");
 });
 EOF
   (cd "$copy" && npx prettier --write tests >/dev/null)
@@ -90,6 +96,87 @@ elif grep -q 'no scenario in tests/behavior is named "No scenario has this name"
   pass "task behavior NAME=<a name no scenario has> fails, saying so"
 else fail "task behavior NAME=<a name no scenario has> fails, but not for that"; fi
 
+# Each program, started from the root with no -data, makes its data folder there, then stops at the address it can't
+# use. That folder will hold people's data, so a file in it has to be one git ignores, and one the program's image
+# build leaves out: its Dockerfile's `build` stage, which copies the repo into its working folder, mustn't have it.
+# kept_out <program> <folder>... succeeds when that stage has none of the files planted in the folders.
+kept_out() {
+  local image folder in=0
+  image="$(cd "$copy" && docker build -q --target build -f "$1/Dockerfile" .)" || return 1
+  shift
+  for folder in "$@"; do
+    docker run --rm --entrypoint sh "$image" -c "test ! -e '$folder/planted'" ||
+      { echo "the image has $folder/planted" && in=1; }
+  done
+  docker image rm "$image" >/dev/null
+  return "$in"
+}
+for main in "$copy"/cmd/*/main.go; do
+  program="${main%/main.go}" && program="${program#"$copy"/}"
+  before="$(ls -A "$copy")"
+  (cd "$copy" && go run "./$program" -addr nowhere) >"$tmp/checks.log" 2>&1
+  made="$(comm -13 <(echo "$before") <(ls -A "$copy"))"
+  if [ -z "$made" ]; then fail "$program, started with no -data, makes a data folder in the root"; continue; fi
+  for folder in $made; do touch "$copy/$folder/planted"; done
+  # shellcheck disable=SC2086 # each folder is one word, as ls printed it
+  shown="$(cd "$copy" && git ls-files -o --exclude-standard -- $made)"
+  if [ -z "$shown" ]; then pass "git ignores the data $program keeps by default, in $made/"
+  else echo "git shows: $shown" >"$tmp/checks.log" && fail "git ignores the data $program keeps by default"; fi
+  # shellcheck disable=SC2086 # each folder is one word, as ls printed it
+  if kept_out "$program" $made >"$tmp/checks.log" 2>&1; then pass "$program's image leaves out its data, in $made/"
+  else fail "$program's image leaves out its data"; fi
+  for folder in $made; do rm -rf "${copy:?}/$folder"; done
+done
+
+# run_app <first port> starts `task run` in the copy in the background, with its output in $tmp/checks.log, and sets
+# run to its process. `timeout` stops it, and all it started, after two minutes: Task waits on its command when told to
+# stop, so a run that hangs would hang this script too. `timeout` leads a process group of its own, as a shell makes
+# one for what it runs in a terminal, so Ctrl-C is a SIGINT to that group.
+run_app() {
+  (cd "$copy" && exec timeout -k 10 120 task run RUN_PORT="$1") >"$tmp/checks.log" 2>&1 &
+  run=$!
+}
+# ended waits for the run to end and sets code to its exit code, and left to what it left running from the copy, which
+# it then stops.
+ended() {
+  wait "$run"
+  code=$?
+  left="$(pgrep -fl "$copy/")" && pkill -f "$copy/"
+}
+
+# `task run` stops the whole app and fails when a part of it stops by itself: here the first program, given a port
+# that can't be one, 99999.
+run_app 99999
+ended
+if [ "$code" -ne 0 ] && grep -q "so the rest are stopping too" "$tmp/checks.log" && [ -z "$left" ]; then
+  pass "task run stops the rest of the app and fails when a program can't start"
+else
+  echo "exit code $code; still running: ${left:-nothing}" >>"$tmp/checks.log"
+  fail "task run stops the rest of the app and fails when a program can't start"
+fi
+
+# Ctrl-C on `task run`, once every program listens and the site is ready, stops the whole app, cleanly: it exits 0.
+# The first program takes a port free now, from the system.
+programs="$(compgen -G "$copy/cmd/*/main.go" | wc -l)"
+up() {
+  [ "$(grep -c "msg=listening" "$tmp/checks.log")" -ge "$programs" ] &&
+    { ! compgen -G "$copy/*/astro.config.mjs" >/dev/null || grep -q "ready in" "$tmp/checks.log"; }
+}
+run_app "$(node -e 'const s = require("node:net").createServer().listen(0, "127.0.0.1", () => {
+  console.log(s.address().port);
+  s.close();
+});')"
+until up || ! kill -0 "$run" 2>/dev/null; do sleep 1; done
+# A terminal's Ctrl-C reaches each process of the group once. `timeout`, which no terminal has, would pass it on
+# again, and Task gives up waiting at the third, so it is left out.
+for process in $(pgrep -g "$run"); do [ "$process" = "$run" ] || kill -INT "$process" 2>/dev/null; done
+ended
+if [ "$code" -eq 0 ] && [ -z "$left" ]; then pass "Ctrl-C on task run stops the app and exits 0"
+else
+  echo "exit code $code; still running: ${left:-nothing}" >>"$tmp/checks.log"
+  fail "Ctrl-C on task run stops the app and exits 0"
+fi
+
 # printed <check> prints what the failed check <check> printed in $tmp/checks.log: the lines below its ❌ line, up to
 # the next check.
 printed() { awk -v check="❌ $1" 'index($0, check) { on = 1; next } on && /^  (✅|❌|⏭️)/ { on = 0 } on' "$tmp/checks.log"; }
@@ -102,7 +189,8 @@ caught() {
   elif ! grep -qF "❌ $3" "$tmp/checks.log"; then fail "$1: task $2 fails, but not at \"$3\""
   elif printed "$3" | grep -qF -- "$4"; then pass "$1: task $2 fails at \"$3\", saying \"$4\""
   else fail "$1: task $2 fails at \"$3\", but not saying \"$4\""; fi
-  rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts"
+  rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts" \
+    "$copy/tests/e2e/focused.spec.ts"
   plant_tests
 }
 # result <file> <name> prints "passed" or "failed": what .checks/<file> says about the test with that name. In
@@ -156,6 +244,21 @@ export const planted: number = "a string";
 EOF
 caught "a type error in tests/" lint "tests: tsc" "Type 'string' is not assignable to type 'number'"
 
+# newer_node prints a file that calls randomUUIDv7, which came in Node 26. Node's types are those of the Node the app
+# runs on, 22, so the type check refuses it.
+newer_node() {
+  cat <<'EOF'
+// A fault planted by scripts/faults.sh: a function Node 22 doesn't have.
+import { randomUUIDv7 } from "node:crypto";
+
+export const planted: string = randomUUIDv7();
+EOF
+}
+newer_node | put site/src/planted.ts
+caught "a function newer than Node 22, in the site" build "site: astro check" "no exported member named 'randomUUIDv7'"
+newer_node | put tests/planted.ts
+caught "a function newer than Node 22, in tests/" lint "tests: tsc" "no exported member named 'randomUUIDv7'"
+
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh.
 package planted
@@ -190,6 +293,15 @@ plant_tests ok "a planted fault"
 caught "a failing journey" e2e "tests: e2e (playwright)" 'Expected: "a planted fault"'
 if [ "$(result e2e.json "$JOURNEY")" = failed ]; then pass "e2e.json says \"$JOURNEY\" failed"
 else echo "it says: $(result e2e.json "$JOURNEY")" >"$tmp/checks.log" && fail "e2e.json says \"$JOURNEY\" failed"; fi
+
+# A journey left focused, which would run alone and skip the planted one, that fails.
+plant_tests ok "a planted fault"
+put tests/e2e/focused.spec.ts <<'EOF'
+import { test } from "../programs.ts";
+
+test.only("a journey left focused by mistake", () => {});
+EOF
+caught "a journey left focused with .only" e2e "tests: e2e (playwright)" "item focused with '.only' is not allowed"
 
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh: code no test runs.

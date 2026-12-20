@@ -7,7 +7,6 @@ package main
 // run is not exported, and nothing can import a main package.
 
 import (
-	"bufio"
 	"context"
 	"io"
 	"net"
@@ -21,6 +20,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/bold-minds/starter/internal/hold"
 )
 
 // listening is the line run logs first once it answers, naming where.
@@ -146,7 +147,7 @@ func Test_Run_WithARequestInFlight_Succeeds(t *testing.T) {
 
 	// Arrange
 	server := begin(t, "-data", t.TempDir())
-	conn, read := holdARequest(t, server.addr)
+	conn, read := hold.Request(t, server.addr)
 
 	// Act
 	server.stop()
@@ -184,30 +185,6 @@ func Test_Run_WithARequestInFlight_Succeeds(t *testing.T) {
 	assert.Empty(t, <-server.rest)
 }
 
-// holdARequest sends the head of a POST to addr that waits for 100 Continue before its 4-byte body, and returns once
-// the server has said to go on: the connection, and a reader for what the server sends next.
-func holdARequest(t *testing.T, addr string) (net.Conn, *bufio.Reader) {
-	t.Helper()
-
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, conn.Close()) })
-
-	head := "POST /health HTTP/1.1\r\nHost: server\r\nContent-Length: 4\r\nExpect: 100-continue\r\n\r\n"
-	_, err = io.WriteString(conn, head)
-	require.NoError(t, err)
-
-	read := bufio.NewReader(conn)
-	carryOn, err := read.ReadString('\n')
-	require.NoError(t, err)
-	require.Equal(t, "HTTP/1.1 100 Continue\r\n", carryOn)
-
-	_, err = read.ReadString('\n')
-	require.NoError(t, err)
-
-	return conn, read
-}
-
 // takenAddress listens on a free port of 127.0.0.1 until the test ends, and returns its address.
 func takenAddress(t *testing.T) string {
 	t.Helper()
@@ -235,9 +212,6 @@ func failedStarts(t *testing.T) []failedStart {
 	file := filepath.Join(folder, "a-file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
 
-	readOnly := filepath.Join(folder, "read-only")
-	require.NoError(t, os.Mkdir(readOnly, 0o500))
-
 	return []failedStart{
 		{
 			name: "a flag it doesn't take", args: []string{"-nope"}, code: exitBadFlags,
@@ -254,14 +228,6 @@ func failedStarts(t *testing.T) []failedStart {
 		{
 			name: "its data folder is a file", args: []string{"-addr", "127.0.0.1:0", "-data", file}, code: exitFailed,
 			logs: []string{`msg="cannot start" error="data folder: mkdir `, "not a directory"},
-		},
-		{
-			name: "a data folder it can't write",
-			args: []string{"-addr", "127.0.0.1:0", "-data", readOnly},
-			code: exitFailed,
-			logs: []string{
-				`msg="cannot start" error="data folder: open ` + readOnly + "/.writable-", "permission denied",
-			},
 		},
 	}
 }
@@ -290,4 +256,31 @@ func Test_Run_Fails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Root writes to a folder whatever its mode, so as root, the usual user in a container, no folder is one it can't
+// write, and the test is skipped.
+func Test_Run_WithADataFolderItCantWrite_Fails(t *testing.T) {
+	t.Parallel()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a folder of mode 0500")
+	}
+
+	// Arrange: a program that starts anyway stops after a while, so the test fails rather than hangs
+	readOnly := filepath.Join(t.TempDir(), "read-only")
+	require.NoError(t, os.Mkdir(readOnly, 0o500))
+
+	var logs strings.Builder
+
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+
+	// Act
+	code := run(ctx, []string{"-addr", "127.0.0.1:0", "-data", readOnly}, &logs)
+
+	// Assert
+	assert.Equal(t, exitFailed, code)
+	assert.Contains(t, logs.String(), `msg="cannot start" error="data folder: open `+readOnly+"/.writable-")
+	assert.Contains(t, logs.String(), "permission denied")
 }

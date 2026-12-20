@@ -56,25 +56,11 @@ tasks:
       - if [ -f package.json ]; then npm ci --no-audit --no-fund && npx playwright install chromium; fi
 
   # `run` runs the programs and the site directly, for a quick edit-and-look loop; Compose is for the tests. Each
-  # program keeps its data in .data/<program>/. `--ignore-lock` keeps Astro's dev server in the foreground, where
-  # Ctrl-C stops it, also when an AI agent runs it: Astro puts it in the background for one otherwise.
+  # program keeps its data in .data/<program>/. When one part stops by itself, it stops the rest and fails
+  # (scripts/run.sh).
   run:
     desc: 'Start the app: every Go program, from port RUN_PORT up, and the site on 4321; Ctrl-C stops them all'
-    cmds:
-      - |
-        port={{.RUN_PORT}}
-        for main in cmd/*/main.go; do
-          [ -f "$main" ] || continue
-          program="${main%/main.go}" && program="${program#cmd/}"
-          echo "$program: http://127.0.0.1:$port"
-          go run "./cmd/$program" -addr "127.0.0.1:$port" -data ".data/$program" &
-          port=$((port + 1))
-        done
-        for config in */astro.config.mjs; do
-          [ -f "$config" ] || continue
-          (cd "${config%/*}" && npx astro dev --ignore-lock) &
-        done
-        wait
+    cmds: ['scripts/run.sh {{.RUN_PORT}}']
 
   validate:
     desc: 'Every check, side by side, each step printed whole and in order, with a summary'
