@@ -1,6 +1,7 @@
 .git
 .checks
 .data
+data
 node_modules
 site
 tests

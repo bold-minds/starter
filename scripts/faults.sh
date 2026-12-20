@@ -6,9 +6,9 @@
 # It copies the app as it stands, the files git tracks and new ones it doesn't ignore, to a temporary folder and runs
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
 # of `task validate` is green, that each step left its result files in .checks/, and that `task behavior NAME=...`
-# runs a scenario by its name and fails for a name no scenario has. Then it plants one fault at a time, runs the one
-# step that should catch it, and checks that the step fails at the right check and for the right reason, which the
-# check's output has to mention:
+# runs a scenario by its name and fails for a name no scenario has, and that git ignores the folder each program keeps
+# its data in when it isn't given -data. Then it plants one fault at a time, runs the one step that should catch it,
+# and checks that the step fails at the right check and for the right reason, which the check's output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
 #   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
@@ -91,6 +91,22 @@ if checks behavior --name "No scenario has this name"; then fail "task behavior 
 elif grep -q 'no scenario in tests/behavior is named "No scenario has this name"' "$tmp/checks.log"; then
   pass "task behavior NAME=<a name no scenario has> fails, saying so"
 else fail "task behavior NAME=<a name no scenario has> fails, but not for that"; fi
+
+# Each program, started from the root with no -data, makes its data folder there, then stops at the address it can't
+# use. That folder will hold people's data, so a file in it has to be one git ignores.
+for main in "$copy"/cmd/*/main.go; do
+  program="${main%/main.go}" && program="${program#"$copy"/}"
+  before="$(ls -A "$copy")"
+  (cd "$copy" && go run "./$program" -addr nowhere) >"$tmp/checks.log" 2>&1
+  made="$(comm -13 <(echo "$before") <(ls -A "$copy"))"
+  if [ -z "$made" ]; then fail "$program, started with no -data, makes a data folder in the root"; continue; fi
+  for folder in $made; do touch "$copy/$folder/planted"; done
+  # shellcheck disable=SC2086 # each folder is one word, as ls printed it
+  shown="$(cd "$copy" && git ls-files -o --exclude-standard -- $made)"
+  if [ -z "$shown" ]; then pass "git ignores the data $program keeps by default, in $made/"
+  else echo "git shows: $shown" >"$tmp/checks.log" && fail "git ignores the data $program keeps by default"; fi
+  for folder in $made; do rm -rf "${copy:?}/$folder"; done
+done
 
 # printed <check> prints what the failed check <check> printed in $tmp/checks.log: the lines below its ❌ line, up to
 # the next check.

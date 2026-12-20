@@ -18,6 +18,7 @@
 - The server's integration test of a data folder it can't write is skipped when the tests run as root, as they often do in a container, because root can write to a folder whatever its mode. It is a test of its own now, `Test_Run_WithADataFolderItCantWrite_Fails`, and it failed as root before.
 - A behavior, e2e or chaos test left focused with `.only` fails the run, by Playwright's `forbidOnly`, where before it ran alone, skipped the rest and passed. `task faults` plants one.
 - `@types/node` is 22.20.8, for the Node 22 the app runs on, in the root's and the site's `package.json`. At 26.6.11 the type check passed code calling a function Node 22 doesn't have, which then failed as it ran. `task faults` plants a call to one, `randomUUIDv7`, in the site and in `tests/`.
+- Git ignores `data/`, the folder the server keeps its data in when it isn't given `-data`, and its image's build leaves it out, as both did only for `.data/`, where `task run` puts it. A `git add .` after running the program with its defaults could have committed its data. `task faults` starts each program with no `-data` and checks git ignores a file in the folder it made.
 
 ## v0.1.0
 
