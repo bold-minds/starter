@@ -14,6 +14,7 @@
 #   a failing unit test in Go, in the site          unit (the failure's message)
 #   a failing behavior scenario                     behavior (what it expected), and behavior.json says it failed
 #   a failing journey                               e2e (what it expected), and e2e.json says it failed
+#   a journey left focused with `.only`             e2e (Playwright's forbidOnly)
 #   code no test runs, in Go and in the site        coverage (the file with that code)
 # Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault or
 # fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go,
@@ -102,7 +103,8 @@ caught() {
   elif ! grep -qF "❌ $3" "$tmp/checks.log"; then fail "$1: task $2 fails, but not at \"$3\""
   elif printed "$3" | grep -qF -- "$4"; then pass "$1: task $2 fails at \"$3\", saying \"$4\""
   else fail "$1: task $2 fails at \"$3\", but not saying \"$4\""; fi
-  rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts"
+  rm -rf "$copy/internal/planted" "$copy/site/src/planted.ts" "$copy/site/src/planted.test.ts" "$copy/tests/planted.ts" \
+    "$copy/tests/e2e/focused.spec.ts"
   plant_tests
 }
 # result <file> <name> prints "passed" or "failed": what .checks/<file> says about the test with that name. In
@@ -190,6 +192,15 @@ plant_tests ok "a planted fault"
 caught "a failing journey" e2e "tests: e2e (playwright)" 'Expected: "a planted fault"'
 if [ "$(result e2e.json "$JOURNEY")" = failed ]; then pass "e2e.json says \"$JOURNEY\" failed"
 else echo "it says: $(result e2e.json "$JOURNEY")" >"$tmp/checks.log" && fail "e2e.json says \"$JOURNEY\" failed"; fi
+
+# A journey left focused, which would run alone and skip the planted one, that fails.
+plant_tests ok "a planted fault"
+put tests/e2e/focused.spec.ts <<'EOF'
+import { test } from "../programs.ts";
+
+test.only("a journey left focused by mistake", () => {});
+EOF
+caught "a journey left focused with .only" e2e "tests: e2e (playwright)" "item focused with '.only' is not allowed"
 
 put internal/planted/planted.go <<'EOF'
 // Package planted holds a fault planted by scripts/faults.sh: code no test runs.

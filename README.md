@@ -17,8 +17,8 @@ You need Go 1.26, Node 22, [Task](https://taskfile.dev), and Docker with Compose
 - `task setup` installs the Go modules and golangci-lint, the site's packages, and a browser for the tests.
 - `task run` starts the program on http://127.0.0.1:8080 and the site on http://localhost:4321 together. Ctrl-C stops both.
 - `task validate` runs every check side by side, as CI does: `task lint`, `build`, `unit`, `integration`, `behavior`, `e2e`, `chaos` and `coverage`, each of which also runs alone. `Taskfile.yml` says where each kind of test goes.
-- `task behavior NAME="<scenario name>"` runs only the scenario with that name, wherever it is. `task e2e NAME=...` and `task chaos NAME=...` do the same for a journey or a chaos test. If no test has that name, the task fails without starting the app.
-- `task faults` checks that the checks catch what they are for. It copies the repo to a temporary folder, plants one fault of each kind there, and checks that the step meant to catch it goes red for that reason: a lint error, a type error, a failing unit test, a failing scenario, a failing journey, and code no test runs. It takes a few minutes, so it isn't part of `task validate`. CI runs it as its own workflow when the checks change.
+- `task behavior NAME="<scenario name>"` runs only the scenario with that name, wherever it is. `task e2e NAME=...` and `task chaos NAME=...` do the same for a journey or a chaos test. If no test has that name, the task fails without starting the app. A test left focused with `.only` fails the run instead (Playwright's `forbidOnly`), so it can't quietly skip the others.
+- `task faults` checks that the checks catch what they are for. It copies the repo to a temporary folder, plants one fault of each kind there, and checks that the step meant to catch it goes red for that reason: a lint error, a type error, a failing unit test, a failing scenario, a failing journey, a journey left focused with `.only`, and code no test runs. It takes a few minutes, so it isn't part of `task validate`. CI runs it as its own workflow when the checks change.
 
 ## The results
 

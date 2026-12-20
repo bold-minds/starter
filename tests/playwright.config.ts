@@ -21,6 +21,8 @@ if (cucumber !== "") {
 export default defineConfig({
   outputDir: "test-results",
   reporter,
+  // A `.only` left in would run that test alone and skip the rest, green. NAME= picks one test to run instead.
+  forbidOnly: true,
   fullyParallel: true,
   workers: Number(process.env.COPIES ?? "1"),
   use: {
