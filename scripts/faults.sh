@@ -20,7 +20,8 @@
 #   code no test runs, in Go and in the site        coverage (the file with that code)
 # Each fault is taken out again before the next one goes in. It exits 1 when a check stays green on its fault or
 # fails for another reason, or when the copy isn't green to begin with. It needs what `task validate` needs: Go,
-# Node, Task and Docker with Compose v2.
+# Node, Task and Docker with Compose v2; and `timeout`, which Linux has (on macOS, from Homebrew's coreutils, with its
+# gnubin folder on the PATH).
 set -u
 cd "$(dirname "$0")/.." || exit 2
 tmp="$(mktemp -d)"
@@ -110,17 +111,26 @@ for main in "$copy"/cmd/*/main.go; do
   for folder in $made; do rm -rf "${copy:?}/$folder"; done
 done
 
+# run_app <first port> starts `task run` in the copy in the background, with its output in $tmp/checks.log, and sets
+# run to its process. `timeout` stops it, and all it started, after two minutes: Task waits on its command when told to
+# stop, so a run that hangs would hang this script too. `timeout` leads a process group of its own, as a shell makes
+# one for what it runs in a terminal, so Ctrl-C is a SIGINT to that group.
+run_app() {
+  (cd "$copy" && exec timeout -k 10 120 task run RUN_PORT="$1") >"$tmp/checks.log" 2>&1 &
+  run=$!
+}
+# ended waits for the run to end and sets code to its exit code, and left to what it left running from the copy, which
+# it then stops.
+ended() {
+  wait "$run"
+  code=$?
+  left="$(pgrep -fl "$copy/")" && pkill -f "$copy/"
+}
+
 # `task run` stops the whole app and fails when a part of it stops by itself: here the first program, given a port
-# that can't be one, 99999. A run still going after two minutes is killed, with what it left running from the copy
-# (Task waits on its command when told to stop), and fails the check.
-(cd "$copy" && exec task run RUN_PORT=99999) >"$tmp/checks.log" 2>&1 &
-run=$!
-(sleep 120 && kill -KILL "$run") >/dev/null 2>&1 &
-watchdog=$!
-wait "$run"
-code=$?
-kill "$watchdog" 2>/dev/null
-left="$(pgrep -fl "$copy/")" && pkill -f "$copy/"
+# that can't be one, 99999.
+run_app 99999
+ended
 if [ "$code" -ne 0 ] && grep -q "so the rest are stopping too" "$tmp/checks.log" && [ -z "$left" ]; then
   pass "task run stops the rest of the app and fails when a program can't start"
 else
