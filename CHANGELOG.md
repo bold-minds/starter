@@ -24,6 +24,7 @@
 - The README lists all that `task validate` needs on a new computer: a C compiler for Go's race detector, Go's bin folder on the PATH for golangci-lint, Node 22.23.4 or later, which astro needs, bash 4.3 or later, which the scripts need and macOS lacks, and on Linux the browser's system libraries.
 - `task run` stops the rest of the app and fails when one part of it stops by itself, such as a program that can't have its port. It used to leave the site running and exit 0 at the end. It runs `scripts/run.sh` now, since Task's own shell has no `wait -n`. `task faults` starts `task run` with a port that can't be one and checks it fails and leaves nothing running. Ctrl-C still stops it cleanly, with exit code 0, also when pressed twice, which `task faults` checks too.
 - The journey `task faults` plants checks that the site's first page opens, not what its heading says. It expected the starter's placeholder heading, so the change that put an app's first screen there broke `task faults`, which runs only when the checks change, and it went red later on a pull request that changed something else.
+- The root `package.json` is named `starter`, so the lock file carries that name rather than the name of the folder it was last written in. An app renames it with its own name.
 
 ## v0.1.0
 
