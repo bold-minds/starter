@@ -6,10 +6,11 @@
 # It copies the app as it stands, the files git tracks and new ones it doesn't ignore, to a temporary folder and runs
 # `task setup` there. Into that copy it plants a behavior scenario and a journey that pass, and checks that every step
 # of `task validate` is green, that each step left its result files in .checks/, that `task behavior NAME=...` runs a
-# scenario by its name and fails for a name no scenario has, that git ignores the folder each program keeps its data
-# in when it isn't given -data, and that `task run` stops the app and fails when a program can't start, and stops it
-# and exits 0 on Ctrl-C. Then it plants one fault at a time, runs the one step that should catch it, and checks that
-# the step fails at the right check and for the right reason, which the check's output has to mention:
+# scenario by its name and fails for a name no scenario has, that git and the program's image build leave out the
+# folder each program keeps its data in when it isn't given -data, and that `task run` stops the app and fails when a
+# program can't start, and stops it and exits 0 on Ctrl-C. Then it plants one fault at a time, runs the one step that
+# should catch it, and checks that the step fails at the right check and for the right reason, which the check's
+# output has to mention:
 #   a lint error in Go, in the site                 lint: golangci-lint (unused), eslint (no-var)
 #   a type error in Go, in the site, in tests/      build: go build, astro check; lint: tsc (the compiler's message)
 #   a function newer than Node 22, site and tests/  build: astro check; lint: tsc (the compiler's message)
@@ -96,7 +97,20 @@ elif grep -q 'no scenario in tests/behavior is named "No scenario has this name"
 else fail "task behavior NAME=<a name no scenario has> fails, but not for that"; fi
 
 # Each program, started from the root with no -data, makes its data folder there, then stops at the address it can't
-# use. That folder will hold people's data, so a file in it has to be one git ignores.
+# use. That folder will hold people's data, so a file in it has to be one git ignores, and one the program's image
+# build leaves out: its Dockerfile's `build` stage, which copies the repo into its working folder, mustn't have it.
+# kept_out <program> <folder>... succeeds when that stage has none of the files planted in the folders.
+kept_out() {
+  local image folder in=0
+  image="$(cd "$copy" && docker build -q --target build -f "$1/Dockerfile" .)" || return 1
+  shift
+  for folder in "$@"; do
+    docker run --rm --entrypoint sh "$image" -c "test ! -e '$folder/planted'" ||
+      { echo "the image has $folder/planted" && in=1; }
+  done
+  docker image rm "$image" >/dev/null
+  return "$in"
+}
 for main in "$copy"/cmd/*/main.go; do
   program="${main%/main.go}" && program="${program#"$copy"/}"
   before="$(ls -A "$copy")"
@@ -108,6 +122,9 @@ for main in "$copy"/cmd/*/main.go; do
   shown="$(cd "$copy" && git ls-files -o --exclude-standard -- $made)"
   if [ -z "$shown" ]; then pass "git ignores the data $program keeps by default, in $made/"
   else echo "git shows: $shown" >"$tmp/checks.log" && fail "git ignores the data $program keeps by default"; fi
+  # shellcheck disable=SC2086 # each folder is one word, as ls printed it
+  if kept_out "$program" $made >"$tmp/checks.log" 2>&1; then pass "$program's image leaves out its data, in $made/"
+  else fail "$program's image leaves out its data"; fi
   for folder in $made; do rm -rf "${copy:?}/$folder"; done
 done
 
