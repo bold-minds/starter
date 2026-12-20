@@ -1,7 +1,6 @@
 package httpserver_test
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -14,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/bold-minds/starter/internal/hold"
 	"github.com/bold-minds/starter/internal/httpserver"
 )
 
@@ -84,7 +84,7 @@ func Test_Serve_WithARequestStillOpen_Fails(t *testing.T) {
 
 	go func() { served <- httpserver.Serve(ctx, listener, 10*time.Millisecond) }()
 
-	holdARequest(t, listener.Addr().String())
+	hold.Request(t, listener.Addr().String())
 
 	// Act
 	stop()
@@ -93,24 +93,6 @@ func Test_Serve_WithARequestStillOpen_Fails(t *testing.T) {
 	err = <-served
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.EqualError(t, err, "stop: context deadline exceeded")
-}
-
-// holdARequest sends the head of a POST to addr that waits for 100 Continue before its body, and returns once the
-// server has said to go on. The body never comes, so the request stays open until the test ends.
-func holdARequest(t *testing.T, addr string) {
-	t.Helper()
-
-	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", addr)
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, conn.Close()) })
-
-	head := "POST /health HTTP/1.1\r\nHost: server\r\nContent-Length: 4\r\nExpect: 100-continue\r\n\r\n"
-	_, err = io.WriteString(conn, head)
-	require.NoError(t, err)
-
-	carryOn, err := bufio.NewReader(conn).ReadString('\n')
-	require.NoError(t, err)
-	require.Equal(t, "HTTP/1.1 100 Continue\r\n", carryOn)
 }
 
 // brokenListener is a listener whose every Accept fails.
