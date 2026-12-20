@@ -41,8 +41,9 @@ git ls-files -co --exclude-standard -z | while IFS= read -r -d '' file; do [ ! -
   tar --null -T - -cf - | tar -xf - -C "$copy"
 (cd "$copy" && git init -q && task setup) >"$tmp/checks.log" 2>&1 || { fail "task setup in the copy" && exit 1; }
 
-# plant_tests plants a scenario and a journey that pass: the server says it is up, and the site shows its first page.
-# Given a word the server should say, or a heading the page should show, it plants one that fails instead.
+# plant_tests plants a scenario and a journey that pass: the server says it is up, and the site's first page opens
+# while it is. Given a word the server should say to the scenario or to the journey, it plants one that fails instead.
+# Neither looks at what the page shows, which is the app's own and changes when its first screen comes.
 SCENARIO="The server says it is up"
 JOURNEY="A visitor opens the site while the server is up"
 plant_tests() {
@@ -64,9 +65,9 @@ EOF
 import { expect, test } from "../programs.ts";
 
 test("$JOURNEY", async ({ page, api }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("${2:-site}");
-  expect(await (await api.get("/health")).text()).toBe("ok");
+  const opened = await page.goto("/");
+  expect(opened?.ok()).toBe(true);
+  expect(await (await api.get("/health")).text()).toBe("${2:-ok}");
 });
 EOF
   (cd "$copy" && npx prettier --write tests >/dev/null)
