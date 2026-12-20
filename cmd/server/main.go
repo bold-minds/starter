@@ -28,8 +28,9 @@ const (
 // dataFolderMode is the data folder's permissions when the program makes it.
 const dataFolderMode = 0o750
 
-// drain is how long a stop waits for the requests in flight to be answered.
-const drain = 10 * time.Second
+// drain is how long a stop waits for the requests in flight to be answered. It is shorter than the 10 seconds that
+// `docker stop` waits by default before its SIGKILL, so a stop that runs out of time still logs why and exits 1.
+const drain = 8 * time.Second
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stderr))
