@@ -1,4 +1,4 @@
-package internal_test
+package httpserver_test
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/bold-minds/starter/internal"
+	"github.com/bold-minds/starter/internal/httpserver"
 )
 
 func Test_New_Succeeds(t *testing.T) {
@@ -35,7 +35,7 @@ func Test_New_Succeeds(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tt.path, nil)
 
 			// Act
-			res, err := internal.New().Test(req)
+			res, err := httpserver.New().Test(req)
 
 			// Assert
 			require.NoError(t, err)
@@ -60,7 +60,7 @@ func Test_Serve_Succeeds(t *testing.T) {
 	cancel()
 
 	// Act
-	err = internal.Serve(ctx, listener)
+	err = httpserver.Serve(ctx, listener)
 
 	// Assert
 	assert.NoError(t, err)
@@ -85,7 +85,7 @@ func Test_Serve_WithABrokenListener_Fails(t *testing.T) {
 	t.Cleanup(func() { assert.NoError(t, listener.Close()) })
 
 	// Act
-	err = internal.Serve(t.Context(), brokenListener{listener})
+	err = httpserver.Serve(t.Context(), brokenListener{listener})
 
 	// Assert
 	require.ErrorIs(t, err, errBroken)

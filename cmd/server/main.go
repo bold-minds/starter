@@ -14,7 +14,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/bold-minds/starter/internal"
+	"github.com/bold-minds/starter/internal/httpserver"
 )
 
 // The exit codes run returns.
@@ -56,7 +56,7 @@ func run(ctx context.Context, args []string, logs io.Writer) int {
 
 	log.Info("listening", "addr", listener.Addr().String())
 
-	err = internal.Serve(ctx, listener)
+	err = httpserver.Serve(ctx, listener)
 	if err != nil {
 		log.Error("stopped", "error", err)
 

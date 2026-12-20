@@ -13,6 +13,7 @@
 - The site's unit test is a `describe` with a `test.for` table, and its case is titled `succeeds: $name`.
 - A workflow closes the issues a pull request names when it merges into a branch other than main, because GitHub only does that for main.
 - Every pull request starts from the same description: Why, the issue it closes, What and How to check.
+- The server's HTTP server is the package `httpserver`, in `internal/httpserver/`, named for what it does, so the program calls `httpserver.Serve`. It was the package `internal`, in `internal/` itself.
 
 ## v0.1.0
 
