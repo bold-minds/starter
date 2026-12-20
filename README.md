@@ -18,6 +18,7 @@ You need:
 - Go's bin folder, `$(go env GOPATH)/bin`, on your PATH: `task setup` installs golangci-lint there.
 - Node 22, 22.23.4 or later: astro 7.4.14 needs it.
 - [Task](https://taskfile.dev), and Docker with Compose v2.
+- bash 4.3 or later, which the scripts need. macOS comes with bash 3.2: `brew install bash`.
 - On Linux, the browser's system libraries: run `npx playwright install-deps chromium` once after `task setup` (it installs them with sudo). CI does the same.
 
 Then:
